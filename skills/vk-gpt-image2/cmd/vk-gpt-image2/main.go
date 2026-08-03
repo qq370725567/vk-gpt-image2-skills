@@ -17,7 +17,10 @@ import (
 
 var version = "dev"
 
-const defaultRequestTimeoutSeconds = 600
+const (
+	defaultImageSize             = "1254x1254"
+	defaultRequestTimeoutSeconds = 600
+)
 
 type stringList []string
 
@@ -100,7 +103,7 @@ func newFlagSet(output io.Writer, values *options) *flag.FlagSet {
 	set.Float64Var(&values.MaxInputMegapixels, "max-input-megapixels", 8, "maximum processed megapixels")
 	set.IntVar(&values.JPEGQuality, "jpeg-quality", 92, "processed JPEG quality")
 	set.BoolVar(&values.NoMaskOverlay, "no-mask-overlay", false, "skip mask overlay preview")
-	set.StringVar(&values.SizeRaw, "size", "1792x1024", "requested WIDTHxHEIGHT")
+	set.StringVar(&values.SizeRaw, "size", defaultImageSize, "requested WIDTHxHEIGHT")
 	set.StringVar(&values.TargetSizeRaw, "target-size", "", "post-process to WIDTHxHEIGHT")
 	set.IntVar(&values.Count, "n", 1, "number of variants")
 	set.StringVar(&values.ResponseFormat, "response-format", "b64_json", "b64_json|url")

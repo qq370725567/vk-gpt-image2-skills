@@ -28,7 +28,7 @@ go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o "bin/vk-gpt-image2-
 - `--prompt TEXT`: prompt text. Mutually exclusive with `--prompt-file`.
 - `--prompt-file PATH`: UTF-8 prompt file.
 - `--model MODEL`: default `gpt-image-2`.
-- `--size WIDTHxHEIGHT`: API request size. Default `1792x1024`.
+- `--size WIDTHxHEIGHT`: API request size. Default `1254x1254`.
 - `--n N`: number of variants. Default `1`.
 - `--response-format b64_json|url`: default `b64_json`.
 - `--timeout SECONDS`: request timeout. Default `600` seconds (10 minutes).

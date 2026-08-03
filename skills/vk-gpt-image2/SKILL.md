@@ -48,13 +48,34 @@ On macOS, run `chmod +x <executable>` once only if the checkout did not preserve
 
 1. Check the exact user-level `.env`. If it is missing, complete the validated configuration flow above before continuing.
 2. Convert the user's request to a concise English prompt. Include practical constraints such as `no text` and `no watermark`.
-3. Use text-to-image when there is no usable local or clipboard image.
-4. Use image-to-image when the user provides `--image`, asks to use a reference image, or asks for image-to-image.
-5. Use `--clipboard-image` when the user copied an image to the OS clipboard.
-6. Use mask editing only for localized edits/inpainting; otherwise omit mask parameters. Use `--mask-draw` when the user needs to manually paint or circle the edit area.
-7. Prefer `response_format=b64_json` for deterministic local PNG saving.
-8. Allow the default 600-second (10-minute) request timeout for single-image generation and editing. Use `--timeout` only when a different limit is needed.
-9. Show final local image paths and summary paths.
+3. Select the request size with the mandatory rules below and pass the result explicitly with `--size` whenever the user specifies an aspect ratio.
+4. Use text-to-image when there is no usable local or clipboard image.
+5. Use image-to-image when the user provides `--image`, asks to use a reference image, or asks for image-to-image.
+6. Use `--clipboard-image` when the user copied an image to the OS clipboard.
+7. Use mask editing only for localized edits/inpainting; otherwise omit mask parameters. Use `--mask-draw` when the user needs to manually paint or circle the edit area.
+8. Prefer `response_format=b64_json` for deterministic local PNG saving.
+9. Allow the default 600-second (10-minute) request timeout for single-image generation and editing. Use `--timeout` only when a different limit is needed.
+10. Show final local image paths and summary paths.
+
+## Size Selection
+
+Apply these rules in order:
+
+1. When the user gives a specific `WIDTHxHEIGHT`, use that exact value for `--size`. Do not replace it based on an aspect ratio.
+2. When the user gives only a supported aspect ratio, map it to the size below and pass that value explicitly with `--size`.
+3. When the user gives neither a pixel size nor an aspect ratio, use `--size 1254x1254`.
+4. When the user gives an unlisted aspect ratio without a pixel size, ask the user to provide a specific `WIDTHxHEIGHT` or choose a supported ratio. Do not silently approximate it.
+
+| Aspect ratio | `--size` |
+| --- | --- |
+| 1:1 | `1254x1254` |
+| 3:2 | `1536x1024` |
+| 2:3 | `1024x1536` |
+| 16:9 | `1672x940` |
+| 9:16 | `940x1672` |
+| 4:3 | `1451x1084` |
+| 3:4 | `1084x1451` |
+| 21:9 | `1922x818` |
 
 Configuration bootstrap JSON sent through standard input:
 
@@ -72,7 +93,7 @@ Text-to-image:
 EXE="<skill-directory>/bin/<platform-executable>"
 "$EXE" \
   --prompt "A cinematic 16:9 desktop wallpaper of golden lightning over green hills at sunset, no text, no watermark." \
-  --size 1792x1024
+  --size 1672x940
 ```
 
 Image-to-image:
@@ -82,7 +103,7 @@ EXE="<skill-directory>/bin/<platform-executable>"
 "$EXE" \
   --image "/absolute/path/to/reference.png" \
   --prompt "Create a new photorealistic 16:9 wallpaper inspired by this reference image, no text, no watermark." \
-  --size 1792x1024
+  --size 1672x940
 ```
 
 Masked edit:
@@ -94,7 +115,7 @@ EXE="<skill-directory>/bin/<platform-executable>"
   --mask-auto rect \
   --mask-rect 120,80,640,360 \
   --prompt "Replace only the masked area while preserving the rest of the image. No text, no watermark." \
-  --size 1792x1024
+  --size 1672x940
 ```
 
 Manual masked edit:
@@ -105,7 +126,7 @@ EXE="<skill-directory>/bin/<platform-executable>"
   --image "/absolute/path/to/source.png" \
   --mask-draw \
   --prompt "Replace only the painted area while preserving the rest of the image. No text, no watermark." \
-  --size 1792x1024
+  --size 1672x940
 ```
 
 Self-test:

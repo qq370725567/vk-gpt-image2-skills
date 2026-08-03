@@ -110,13 +110,16 @@ func TestPackagedWindowsConfigurationBootstrap(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		response.Header().Set("Content-Type", "application/json")
-		if request.URL.Path != "/v1/models/gpt-image-2" {
+		if request.URL.Path != "/v1/models/gpt-image-2" && request.URL.Path != "/v1/models" {
 			t.Errorf("unexpected validation path: %s", request.URL.Path)
 		}
 		if request.Header.Get("Authorization") != "Bearer valid-key" {
 			response.WriteHeader(http.StatusUnauthorized)
 			_ = json.NewEncoder(response).Encode(map[string]any{"error": map[string]any{"code": "invalid_api_key"}})
 			return
+		}
+		if request.URL.Path != "/v1/models/gpt-image-2" {
+			t.Errorf("valid key unexpectedly used list validation: %s", request.URL.Path)
 		}
 		_ = json.NewEncoder(response).Encode(map[string]any{"id": "gpt-image-2", "object": "model"})
 	}))

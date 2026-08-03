@@ -359,6 +359,28 @@ func TestRequestTimeoutDefaultsToTenMinutes(t *testing.T) {
 	}
 }
 
+func TestImageSizeOption(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "default", args: []string{"--prompt", "default size"}, want: "1254x1254"},
+		{name: "explicit", args: []string{"--prompt", "explicit size", "--size", "1024x1536"}, want: "1024x1536"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			values, err := parseOptions(test.args, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if values.SizeRaw != test.want || values.Size.String() != test.want {
+				t.Fatalf("size = %q (%s), want %q", values.SizeRaw, values.Size, test.want)
+			}
+		})
+	}
+}
+
 func TestAutoMaskAndFeather(t *testing.T) {
 	size := dimensions{Width: 32, Height: 24}
 	alpha, err := autoAlphaMask("rect", size, "", &rectangle{X: 8, Y: 6, Width: 12, Height: 10}, nil)
