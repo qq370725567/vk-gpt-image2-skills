@@ -55,7 +55,7 @@ Select the bundled executable for the current system:
 - macOS Intel: `bin/vk-gpt-image2-macos-amd64`
 - macOS Apple Silicon: `bin/vk-gpt-image2-macos-arm64`
 
-On macOS, run `chmod +x <executable>` once only if the checkout did not preserve executable permissions. Use the selected executable for all calls. It handles text-to-image, image-to-image, clipboard images, input preprocessing, mask normalization/generation, browser-based manual mask drawing, mask overlay previews, conservative retry, response saving, multi-image output, target resizing, and `summary.json` indexing.
+On macOS, run `chmod +x <executable>` once only if the checkout did not preserve executable permissions. Use the selected executable for all calls. It handles text-to-image, image-to-image, clipboard images, temporary input preprocessing, mask normalization/generation, browser-based manual mask drawing, mask overlay previews, conservative retry, multi-image output, and target resizing. It saves only image artifacts in the output directory; raw API responses and run summaries remain in memory.
 
 ## Workflow
 
@@ -68,8 +68,9 @@ On macOS, run `chmod +x <executable>` once only if the checkout did not preserve
 7. Use mask editing only for localized edits/inpainting; otherwise omit mask parameters. Use `--mask-draw` when the user needs to manually paint or circle the edit area.
 8. Prefer `response_format=b64_json` for deterministic local PNG saving.
 9. Allow the default 600-second (10-minute) request timeout for single-image generation and editing. Use `--timeout` only when a different limit is needed.
-10. Before reporting success, verify that every image and summary path being returned exists and is a regular file.
-11. Report every final image path and the summary path as native absolute paths in plain text or inline code. Do not wrap image paths in Markdown links and do not synthesize an Open image or View image button.
+10. Before reporting success, verify that every image path being returned exists and is a regular file.
+11. Report every final image path as a native absolute path in plain text or inline code.
+12. After each image path, add a clickable Markdown file link labeled `Preview image N` (or the user's language equivalent) whose target is the same verified absolute image path. Wrap targets containing spaces in angle brackets, for example `[Preview image 1](<D:\images\generated image.png>)`. Do not use a `file://` URI. Clients that support local file links can render this as an open or preview control.
 
 ## Size Selection
 

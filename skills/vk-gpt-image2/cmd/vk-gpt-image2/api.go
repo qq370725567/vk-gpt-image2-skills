@@ -32,9 +32,8 @@ type requestPayload struct {
 }
 
 type apiResult struct {
-	Status       int
-	Payload      map[string]any
-	ResponsePath string
+	Status  int
+	Payload map[string]any
 }
 
 type requestFunction func(context.Context) (int, map[string]any, error)
@@ -121,70 +120,32 @@ func executeAPIRequest(client *http.Client, request *http.Request) (int, map[str
 	return response.StatusCode, payload, nil
 }
 
-func writeJSON(path string, value any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	raw, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
-	raw = append(raw, '\n')
-	return os.WriteFile(path, raw, 0o644)
-}
-
-func attemptResponsePath(base string, attempt int) string {
-	extension := filepath.Ext(base)
-	return strings.TrimSuffix(base, extension) + fmt.Sprintf(".attempt%d", attempt) + extension
-}
-
-func callWithRetries(ctx context.Context, request requestFunction, jsonPath string, sleep func(time.Duration)) (apiResult, error) {
+func callWithRetries(ctx context.Context, request requestFunction, sleep func(time.Duration)) (apiResult, error) {
 	maxAttempts := 1 + maxRetries
 	emptyAttempts := 0
 	for attempt := 1; ; attempt++ {
 		status, payload, err := request(ctx)
 		if err != nil {
 			payload = map[string]any{"error": map[string]any{"type": "network_error", "message": err.Error()}}
-			failedPath := attemptResponsePath(jsonPath, attempt)
-			if writeErr := writeJSON(failedPath, payload); writeErr != nil {
-				return apiResult{}, writeErr
-			}
 			if attempt >= maxAttempts {
-				return apiResult{Status: 0, Payload: payload, ResponsePath: failedPath}, nil
+				return apiResult{Status: 0, Payload: payload}, nil
 			}
 			sleep(time.Duration(min(1<<(attempt-1), 8)) * time.Second)
 			continue
 		}
-		responsePath := jsonPath
-		if status >= http.StatusBadRequest {
-			responsePath = attemptResponsePath(jsonPath, attempt)
-		}
-		if err := writeJSON(responsePath, payload); err != nil {
-			return apiResult{}, err
-		}
 		if hasAPIError(status, payload) {
 			if attempt >= maxAttempts || !isRetryableResponse(status, payload) {
-				return apiResult{Status: status, Payload: payload, ResponsePath: responsePath}, nil
+				return apiResult{Status: status, Payload: payload}, nil
 			}
 			sleep(time.Duration(min(1<<(attempt-1), 8)) * time.Second)
 			continue
 		}
 		data := responseData(payload)
 		if len(data) == 0 && emptyAttempts < emptyDataRetries {
-			failedPath := attemptResponsePath(jsonPath, attempt)
-			if err := writeJSON(failedPath, payload); err != nil {
-				return apiResult{}, err
-			}
 			emptyAttempts++
 			continue
 		}
-		if responsePath != jsonPath {
-			if err := writeJSON(jsonPath, payload); err != nil {
-				return apiResult{}, err
-			}
-			responsePath = jsonPath
-		}
-		return apiResult{Status: status, Payload: payload, ResponsePath: responsePath}, nil
+		return apiResult{Status: status, Payload: payload}, nil
 	}
 }
 

@@ -81,7 +81,7 @@ Preprocessing is enabled by default for input images.
 - `--max-input-megapixels N`: default `8`.
 - `--jpeg-quality N`: default `92`.
 
-Processed copies are saved under `OUTPUT_DIR/processed-inputs/`.
+Processed copies are created in the system temporary directory and deleted when the command finishes. They are not written under `OUTPUT_DIR`.
 
 ## Output
 
@@ -91,4 +91,4 @@ Processed copies are saved under `OUTPUT_DIR/processed-inputs/`.
 - `--dry-run`: validate and print request details without calling the API.
 - `--self-test`: run offline environment checks and exit.
 
-Each run writes a `BASENAME_TIMESTAMP.summary.json` result index unless it exits before request setup.
+The output directory contains image artifacts only. Raw API responses and run summaries are kept in memory and are not persisted as JSON files.

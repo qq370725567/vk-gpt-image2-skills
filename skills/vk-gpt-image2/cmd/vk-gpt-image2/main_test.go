@@ -317,28 +317,6 @@ func TestMetadataJSONCompatibility(t *testing.T) {
 			t.Fatalf("%s must be a %d-item JSON array: %s", field, expectedLength, raw)
 		}
 	}
-
-	summary := runSummary{
-		InputImages:     []string{},
-		ProcessedInputs: []processedInput{},
-		OutputImages:    []string{},
-		TargetImages:    []string{},
-		RevisedPrompts:  []string{},
-	}
-	raw, err = json.Marshal(summary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded = nil
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	for _, field := range []string{"input_images", "processed_inputs", "output_images", "target_images", "revised_prompts"} {
-		values, ok := decoded[field].([]any)
-		if !ok || len(values) != 0 {
-			t.Fatalf("%s must be an empty JSON array: %s", field, raw)
-		}
-	}
 }
 
 func TestRequestTimeoutDefaultsToTenMinutes(t *testing.T) {
@@ -423,7 +401,6 @@ func imagingOpenNRGBA(path string) (*image.NRGBA, error) {
 }
 
 func TestRetryPolicy(t *testing.T) {
-	directory := t.TempDir()
 	calls := 0
 	result, err := callWithRetries(context.Background(), func(context.Context) (int, map[string]any, error) {
 		calls++
@@ -431,23 +408,39 @@ func TestRetryPolicy(t *testing.T) {
 			return 200, map[string]any{"data": []any{}}, nil
 		}
 		return 200, map[string]any{"data": []any{map[string]any{"b64_json": "x"}}}, nil
-	}, filepath.Join(directory, "response.json"), func(time.Duration) {})
+	}, func(time.Duration) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if calls != 2 || result.Status != 200 {
 		t.Fatalf("empty response was not retried: calls=%d result=%#v", calls, result)
 	}
-	if _, err := os.Stat(filepath.Join(directory, "response.attempt1.json")); err != nil {
-		t.Fatal("first empty response was not saved")
-	}
 	deniedCalls := 0
 	denied, err := callWithRetries(context.Background(), func(context.Context) (int, map[string]any, error) {
 		deniedCalls++
 		return 401, map[string]any{"error": map[string]any{"code": "invalid_api_key"}}, nil
-	}, filepath.Join(directory, "denied.json"), func(time.Duration) {})
+	}, func(time.Duration) {})
 	if err != nil || deniedCalls != 1 || denied.Status != 401 {
 		t.Fatalf("401 retry policy failed: calls=%d result=%#v err=%v", deniedCalls, denied, err)
+	}
+}
+
+func assertOnlyImageArtifacts(t *testing.T, directory string) {
+	t.Helper()
+	err := filepath.WalkDir(directory, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && strings.ToLower(filepath.Ext(path)) != ".png" {
+			t.Errorf("unexpected non-image artifact: %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "processed-inputs")); !os.IsNotExist(err) {
+		t.Fatalf("processed-inputs should not remain in output directory: %v", err)
 	}
 }
 
@@ -505,11 +498,19 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 	if matches, _ := filepath.Glob(filepath.Join(generationDir, "*_20x20.png")); len(matches) != 1 {
 		t.Fatalf("target output missing: %v", matches)
 	}
+	assertOnlyImageArtifacts(t, generationDir)
 
 	mode = "edit"
 	editRoot := t.TempDir()
 	source := filepath.Join(editRoot, "source.png")
 	writeTestPNG(t, source, 32, 24)
+	processedRoot := filepath.Join(editRoot, "temporary-inputs")
+	if err := os.MkdirAll(processedRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, processedRoot)
+	}
 	editDir := filepath.Join(editRoot, "edit")
 	values, err = parseOptions([]string{"--prompt", "mock edit", "--image", source, "--mask-auto", "center", "--output-dir", editDir}, io.Discard)
 	if err != nil {
@@ -518,14 +519,12 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 	if code := runGeneration(context.Background(), values, config, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("edit exited %d", code)
 	}
-	summaries, _ := filepath.Glob(filepath.Join(editDir, "*.summary.json"))
-	if len(summaries) != 1 {
-		t.Fatalf("summary missing: %v", summaries)
+	if matches, _ := filepath.Glob(filepath.Join(editDir, "image2_*.png")); len(matches) != 1 {
+		t.Fatalf("edited output missing: %v", matches)
 	}
-	var summary runSummary
-	raw, _ := os.ReadFile(summaries[0])
-	if err := json.Unmarshal(raw, &summary); err != nil || summary.Mode != "edit" || summary.Mask == nil || summary.Mask.Mode != "center" {
-		t.Fatalf("invalid edit summary: %#v err=%v", summary, err)
+	assertOnlyImageArtifacts(t, editDir)
+	if entries, err := os.ReadDir(processedRoot); err != nil || len(entries) != 0 {
+		t.Fatalf("temporary processed inputs were not cleaned up: entries=%v err=%v", entries, err)
 	}
 }
 

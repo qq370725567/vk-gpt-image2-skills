@@ -43,7 +43,7 @@ It does not retry:
 - `insufficient_quota`
 - `content_policy_violation`
 
-Failed attempt responses are saved next to the normal response JSON with `.attemptN`.
+Failed attempt responses remain in memory. After retries are exhausted, the executable prints the final sanitized error to standard error and does not persist response JSON.
 
 ## Clipboard Backends
 

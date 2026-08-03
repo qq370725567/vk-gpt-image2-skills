@@ -12,26 +12,6 @@ import (
 	"time"
 )
 
-type runSummary struct {
-	Mode            string           `json:"mode"`
-	Endpoint        string           `json:"endpoint"`
-	Model           string           `json:"model"`
-	Prompt          string           `json:"prompt"`
-	Size            string           `json:"size"`
-	Count           int              `json:"n"`
-	ResponseFormat  string           `json:"response_format"`
-	Status          int              `json:"status"`
-	InputImages     []string         `json:"input_images"`
-	ProcessedInputs []processedInput `json:"processed_inputs"`
-	Mask            *maskMetadata    `json:"mask"`
-	MaskOverlay     string           `json:"mask_overlay,omitempty"`
-	ResponseJSON    string           `json:"response_json"`
-	OutputImages    []string         `json:"output_images"`
-	TargetImages    []string         `json:"target_images"`
-	RevisedPrompts  []string         `json:"revised_prompts"`
-	Error           string           `json:"error,omitempty"`
-}
-
 func timestamp() string { return time.Now().Format("20060102_150405") }
 
 func outputImagePath(directory, stem string, index, total int) string {
@@ -70,16 +50,6 @@ func responseItems(payload map[string]any) []map[string]any {
 		}
 	}
 	return items
-}
-
-func revisedPrompts(payload map[string]any) []string {
-	result := make([]string, 0)
-	for _, item := range responseItems(payload) {
-		if prompt, ok := item["revised_prompt"].(string); ok && prompt != "" {
-			result = append(result, prompt)
-		}
-	}
-	return result
 }
 
 func runGeneration(ctx context.Context, values options, config apiConfiguration, stdout, stderr io.Writer) int {
@@ -132,15 +102,16 @@ func runGeneration(ctx context.Context, values options, config apiConfiguration,
 		fmt.Fprintf(stdout, "Clipboard image saved to: %s\n", clipboardPath)
 	}
 	originalImages := append([]string{}, values.Images...)
-	processedImages, processedMetadata, err := preprocessInputs(values, stem)
+	processedImages, processedMetadata, processedDirectory, err := preprocessInputs(values, stem)
 	if err != nil {
 		fmt.Fprintf(stderr, "Preprocess error: %v\n", err)
 		return 1
 	}
+	if processedDirectory != "" {
+		defer os.RemoveAll(processedDirectory)
+	}
 	values.Images = processedImages
 
-	jsonPath := filepath.Join(values.OutputDir, stem+".response.json")
-	summaryPath := filepath.Join(values.OutputDir, stem+".summary.json")
 	mode := "generation"
 	endpoint := config.Host + "/images/generations"
 	if len(values.Images) > 0 {
@@ -201,12 +172,12 @@ func runGeneration(ctx context.Context, values options, config apiConfiguration,
 	payload := requestPayload{Model: values.Model, Prompt: values.Prompt, Size: values.Size.String(), Count: values.Count, ResponseFormat: values.ResponseFormat}
 	if values.DryRun {
 		fmt.Fprintln(stdout, "Dry run; no API request was sent.")
-		fmt.Fprintf(stdout, "Mode: %s\nEndpoint: %s\nOutput directory: %s\nResponse path: %s\n", mode, endpoint, values.OutputDir, jsonPath)
+		fmt.Fprintf(stdout, "Mode: %s\nEndpoint: %s\nOutput directory: %s\n", mode, endpoint, values.OutputDir)
 		details := map[string]any{
 			"model": payload.Model, "prompt": payload.Prompt, "size": payload.Size, "n": payload.Count,
 			"response_format": payload.ResponseFormat, "image": values.Images, "original_image": originalImages,
 			"processed_inputs": processedMetadata, "mask": maskPath, "mask_details": metadata,
-			"summary": summaryPath, "planned_output": plannedOutputPaths(values.OutputDir, stem, values.Count, values.TargetSize),
+			"planned_output": plannedOutputPaths(values.OutputDir, stem, values.Count, values.TargetSize),
 		}
 		encoded, _ := json.MarshalIndent(details, "", "  ")
 		fmt.Fprintln(stdout, string(encoded))
@@ -228,41 +199,28 @@ func runGeneration(ctx context.Context, values options, config apiConfiguration,
 	if metadata != nil {
 		fmt.Fprintf(stdout, "Mask saved to: %s\n", metadata.Path)
 	}
-	result, err := callWithRetries(ctx, request, jsonPath, time.Sleep)
+	result, err := callWithRetries(ctx, request, time.Sleep)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "HTTP status: %d\nResponse saved to: %s\n", result.Status, result.ResponsePath)
-	summary := runSummary{
-		Mode: mode, Endpoint: endpoint, Model: payload.Model, Prompt: payload.Prompt, Size: payload.Size, Count: payload.Count,
-		ResponseFormat: payload.ResponseFormat, Status: result.Status, InputImages: originalImages,
-		ProcessedInputs: processedMetadata, Mask: metadata, MaskOverlay: maskOverlayPath, ResponseJSON: result.ResponsePath,
-		OutputImages: []string{}, TargetImages: []string{}, RevisedPrompts: revisedPrompts(result.Payload),
-	}
+	fmt.Fprintf(stdout, "HTTP status: %d\n", result.Status)
 	if hasAPIError(result.Status, result.Payload) {
-		summary.Error = errorText(responseError(result.Payload))
-		_ = writeJSON(summaryPath, summary)
-		fmt.Fprintf(stderr, "API error: %s\n", summary.Error)
+		fmt.Fprintf(stderr, "API error: %s\n", errorText(responseError(result.Payload)))
 		return 2
 	}
 	items := responseItems(result.Payload)
 	fmt.Fprintf(stdout, "data length: %d\n", len(items))
 	if len(items) == 0 {
-		summary.Error = "No image data returned."
-		_ = writeJSON(summaryPath, summary)
-		fmt.Fprintln(stderr, summary.Error)
+		fmt.Fprintln(stderr, "No image data returned.")
 		return 3
 	}
 	for index, item := range items {
 		outputPath := outputImagePath(values.OutputDir, stem, index+1, len(items))
 		if err := decodeResponseImage(ctx, client, item, outputPath); err != nil {
-			summary.Error = err.Error()
-			_ = writeJSON(summaryPath, summary)
 			fmt.Fprintln(stderr, err)
 			return 3
 		}
-		summary.OutputImages = append(summary.OutputImages, outputPath)
 		fmt.Fprintf(stdout, "Image %d saved to: %s\n", index+1, outputPath)
 		if values.TargetSize != nil {
 			targetPath := targetImagePath(values.OutputDir, stem, index+1, len(items), *values.TargetSize)
@@ -270,7 +228,6 @@ func runGeneration(ctx context.Context, values options, config apiConfiguration,
 				fmt.Fprintln(stderr, err)
 				return 3
 			}
-			summary.TargetImages = append(summary.TargetImages, targetPath)
 			fmt.Fprintf(stdout, "Target image %d saved to: %s\n", index+1, targetPath)
 		}
 		if remote, ok := item["url"].(string); ok && remote != "" {
@@ -280,10 +237,5 @@ func runGeneration(ctx context.Context, values options, config apiConfiguration,
 			fmt.Fprintf(stdout, "Revised prompt %d: %s\n", index+1, revised)
 		}
 	}
-	if err := writeJSON(summaryPath, summary); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	fmt.Fprintf(stdout, "Summary saved to: %s\n", summaryPath)
 	return 0
 }

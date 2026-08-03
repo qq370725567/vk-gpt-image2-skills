@@ -87,24 +87,33 @@ func hasTransparency(source *image.NRGBA) bool {
 	return false
 }
 
-func preprocessInputs(values options, stem string) ([]string, []processedInput, error) {
+func preprocessInputs(values options, stem string) ([]string, []processedInput, string, error) {
 	if values.NoPreprocess {
 		metadata := make([]processedInput, len(values.Images))
 		for index, item := range values.Images {
 			metadata[index] = processedInput{Source: item, Path: item, Preprocessed: false}
 		}
-		return append([]string(nil), values.Images...), metadata, nil
+		return append([]string(nil), values.Images...), metadata, "", nil
 	}
-	processedDirectory := filepath.Join(values.OutputDir, "processed-inputs")
-	if err := os.MkdirAll(processedDirectory, 0o755); err != nil {
-		return nil, nil, err
+	if len(values.Images) == 0 {
+		return []string{}, []processedInput{}, "", nil
 	}
+	processedDirectory, err := os.MkdirTemp("", "vk-gpt-image2-inputs-")
+	if err != nil {
+		return nil, nil, "", err
+	}
+	cleanupOnError := true
+	defer func() {
+		if cleanupOnError {
+			_ = os.RemoveAll(processedDirectory)
+		}
+	}()
 	paths := make([]string, 0, len(values.Images))
 	metadata := make([]processedInput, 0, len(values.Images))
 	for index, sourcePath := range values.Images {
 		opened, err := imaging.Open(sourcePath, imaging.AutoOrientation(true))
 		if err != nil {
-			return nil, nil, fmt.Errorf("open %s: %w", sourcePath, err)
+			return nil, nil, "", fmt.Errorf("open %s: %w", sourcePath, err)
 		}
 		source := imaging.Clone(opened)
 		original := source.Bounds().Size()
@@ -123,7 +132,7 @@ func preprocessInputs(values options, stem string) ([]string, []processedInput, 
 		outputPath := filepath.Join(processedDirectory, fmt.Sprintf("%s_image_%d%s", stem, index+1, extension))
 		file, err := os.Create(outputPath)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		if transparent {
 			err = png.Encode(file, source)
@@ -132,10 +141,10 @@ func preprocessInputs(values options, stem string) ([]string, []processedInput, 
 		}
 		closeErr := file.Close()
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		if closeErr != nil {
-			return nil, nil, closeErr
+			return nil, nil, "", closeErr
 		}
 		paths = append(paths, outputPath)
 		metadata = append(metadata, processedInput{
@@ -144,7 +153,8 @@ func preprocessInputs(values options, stem string) ([]string, []processedInput, 
 			MaxInputSide: values.MaxInputSide, MaxInputMegapixels: values.MaxInputMegapixels, Preprocessed: true,
 		})
 	}
-	return paths, metadata, nil
+	cleanupOnError = false
+	return paths, metadata, processedDirectory, nil
 }
 
 func imageDimensions(path string) (dimensions, error) {

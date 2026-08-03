@@ -25,7 +25,8 @@
 - 从系统剪贴板读取图片
 - 使用已有蒙版、自动蒙版或浏览器手绘蒙版进行局部编辑
 - 自动预处理大图，规范化蒙版并生成编辑区域预览
-- 支持 `b64_json` 和 URL 响应，自动保存图片、原始响应和运行摘要
+- 支持 `b64_json` 和 URL 响应，只将图片产物保存到输出目录
+- 生成完成后返回本地绝对路径和可点击的图片预览链接
 - 支持多图输出、输出后裁剪缩放和可恢复错误重试
 - 严格验证 `API_HOST`、`API_KEY` 和 `gpt-image-2` 模型可用性
 - 内置运行时环境，无需额外安装 Python、Node.js、Go 或第三方运行时
@@ -163,7 +164,7 @@ API_KEY=你的 API Key
 使用 vk-gpt-image2 skill 打开手绘蒙版工具，我要圈出需要替换的区域，然后把该区域改成一束白色鲜花。
 ```
 
-Agent 会根据 `SKILL.md` 选择当前平台的二进制、整理英文图片提示词、调用 API，并返回生成图片与摘要文件的本地路径。
+Agent 会根据 `SKILL.md` 选择当前平台的二进制、整理英文图片提示词、调用 API，并返回生成图片的本地绝对路径。每张图片还会附带可点击的本地预览链接；支持本地文件链接的客户端可以直接打开或预览图片。
 
 ## 默认尺寸规则
 
@@ -259,30 +260,26 @@ EXE="./skills/vk-gpt-image2/bin/vk-gpt-image2-macos-arm64"
 
 ## 输出文件
 
-默认输出目录为当前目录下的 `gpt-image2-output`。一次正常请求会按需生成：
+默认输出目录为当前目录下的 `gpt-image2-output`。普通生成请求只写入最终图片；使用蒙版编辑时，会按需额外写入 PNG 蒙版和预览图：
 
 ```text
 gpt-image2-output/
 ├── image2_<timestamp>.png
-├── image2_<timestamp>.response.json
-├── image2_<timestamp>.summary.json
-├── processed-inputs/
 ├── generated-masks/
 ├── drawn-masks/
 └── mask-overlays/
 ```
 
 - `*.png`：生成或编辑后的图片。
-- `*.response.json`：API 原始响应。
-- `*.summary.json`：请求模式、尺寸、输出路径和处理结果索引。
-- `processed-inputs/`：自动缩放或转码后的上传图片。
 - `generated-masks/`、`drawn-masks/`、`mask-overlays/`：蒙版及编辑区域预览。
+- 输入图片仍会按需自动旋转、缩放并转码，但处理副本位于系统临时目录，命令结束后自动删除，不会创建 `gpt-image2-output/processed-inputs/`。
+- API 原始响应和运行摘要只在内存中使用，不会保存为 JSON 文件。
 
 ## 重试与错误处理
 
 CLI 会重试网络错误、超时、HTTP `408`、`429`、`5xx` 和一次空 `data` 响应；不会重试 `401`、`403`、`insufficient_quota` 或 `content_policy_violation`。
 
-请求失败时，尝试响应会以 `.attemptN` 文件保存在输出目录。详细排查方法见 [故障排查](skills/vk-gpt-image2/references/troubleshooting.md)。
+请求失败时，CLI 会将最终错误打印到标准错误，不会把响应写入输出目录。详细排查方法见 [故障排查](skills/vk-gpt-image2/references/troubleshooting.md)。
 
 ## 校验随附二进制
 

@@ -25,7 +25,8 @@ Includes a standalone Go CLI and binaries for four Windows and macOS platforms. 
 - Read images from the system clipboard
 - Perform localized edits using an existing mask, an automatically generated mask, or a browser-based hand-drawn mask
 - Automatically preprocess large images, normalize masks, and generate edit-region previews
-- Support `b64_json` and URL responses, with automatic saving of images, raw responses, and run summaries
+- Support `b64_json` and URL responses while saving only image artifacts to the output directory
+- Return local absolute paths and clickable image preview links after generation
 - Support multiple image outputs, post-generation crop and resize, and retries for recoverable errors
 - Strictly validate `API_HOST`, `API_KEY`, and `gpt-image-2` model availability
 - Include the runtime environment, with no additional Python, Node.js, Go, or third-party runtime installation required
@@ -162,7 +163,7 @@ Localized repainting:
 Use the vk-gpt-image2 skill to open the hand-drawn mask tool. I want to mark the area to replace, then change that area into a bouquet of white flowers.
 ```
 
-The agent selects the correct platform binary according to `SKILL.md`, converts the request into an English image prompt, calls the API, and returns the local paths of the generated image and summary file.
+The agent selects the correct platform binary according to `SKILL.md`, converts the request into an English image prompt, calls the API, and returns the local absolute paths of the generated images. Each image also includes a clickable local preview link, allowing clients with local file-link support to open or preview it directly.
 
 ## Default Size Rules
 
@@ -258,30 +259,26 @@ See the [CLI reference](skills/vk-gpt-image2/references/cli.md) for all options 
 
 ## Output Files
 
-The default output directory is `gpt-image2-output` under the current directory. A normal request creates the following files and directories as needed:
+The default output directory is `gpt-image2-output` under the current directory. A normal generation request writes only final images. Mask edits may additionally write PNG masks and previews:
 
 ```text
 gpt-image2-output/
 |-- image2_<timestamp>.png
-|-- image2_<timestamp>.response.json
-|-- image2_<timestamp>.summary.json
-|-- processed-inputs/
 |-- generated-masks/
 |-- drawn-masks/
 `-- mask-overlays/
 ```
 
 - `*.png`: The generated or edited images.
-- `*.response.json`: Raw API responses.
-- `*.summary.json`: An index of request mode, size, output paths, and processing results.
-- `processed-inputs/`: Uploaded images that were automatically resized or transcoded.
 - `generated-masks/`, `drawn-masks/`, and `mask-overlays/`: Masks and edit-region previews.
+- Input images are still auto-oriented, resized, and transcoded as needed, but processed copies live in the system temporary directory and are deleted when the command finishes. The CLI no longer creates `gpt-image2-output/processed-inputs/`.
+- Raw API responses and run summaries remain in memory and are not saved as JSON files.
 
 ## Retries and Error Handling
 
 The CLI retries network errors, timeouts, HTTP `408`, `429`, and `5xx` responses, plus one empty `data` response. It does not retry `401`, `403`, `insufficient_quota`, or `content_policy_violation` errors.
 
-When a request fails, response attempts are saved as `.attemptN` files in the output directory. See [Troubleshooting](skills/vk-gpt-image2/references/troubleshooting.md) for detailed diagnostic steps.
+When a request fails, the CLI prints the final error to standard error and does not write the response into the output directory. See [Troubleshooting](skills/vk-gpt-image2/references/troubleshooting.md) for detailed diagnostic steps.
 
 ## Verify the Bundled Binaries
 
