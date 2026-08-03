@@ -52,7 +52,7 @@ func TestLoadAPIConfigurationUsesOnlySpecifiedDotenv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.Host != "https://example.test/v1" || config.Key != "from_file" {
+	if config.Host != "https://example.test/v1" || config.Key != "from_file" || config.OutputDir != directory {
 		t.Fatalf("unexpected config: %#v", config)
 	}
 	if _, err := loadAPIConfiguration(filepath.Join(directory, "missing.env")); err == nil {
@@ -63,6 +63,37 @@ func TestLoadAPIConfigurationUsesOnlySpecifiedDotenv(t *testing.T) {
 	}
 	if _, err := loadAPIConfiguration(path); err == nil || !strings.Contains(err.Error(), "API_KEY") {
 		t.Fatalf("missing API_KEY was accepted: %v", err)
+	}
+}
+
+func TestConfiguredOutputDirectoryResolution(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, ".env")
+	absoluteRoot := filepath.Join(t.TempDir(), "absolute-output")
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{name: "missing", want: directory},
+		{name: "empty", value: "OUTPUT_DIR=\n", want: directory},
+		{name: "relative", value: "OUTPUT_DIR=images\n", want: filepath.Join(directory, "images")},
+		{name: "absolute", value: "OUTPUT_DIR=" + quoteDotenvValue(absoluteRoot) + "\n", want: absoluteRoot},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			contents := "API_HOST=https://example.test\nAPI_KEY=test\n" + test.value
+			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			config, err := loadAPIConfiguration(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if config.OutputDir != filepath.Clean(test.want) {
+				t.Fatalf("output directory = %q, want %q", config.OutputDir, test.want)
+			}
+		})
 	}
 }
 
@@ -115,8 +146,15 @@ func TestConfigureWritesOnlyAfterSuccessfulValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.Host != server.URL+"/v1" || config.Key != "valid-key" {
+	if config.Host != server.URL+"/v1" || config.Key != "valid-key" || config.OutputDir != directory {
 		t.Fatalf("unexpected saved configuration: %#v", config)
+	}
+	values, err := parseDotenv(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values[outputDirSetting] != directory {
+		t.Fatalf("configure wrote %s=%q, want %q", outputDirSetting, values[outputDirSetting], directory)
 	}
 }
 
@@ -153,7 +191,7 @@ func TestConfigureFallsBackToModelListWhenSingleModelEndpointUnsupported(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.Host != server.URL+"/v1" || config.Key != "valid-key" {
+	if config.Host != server.URL+"/v1" || config.Key != "valid-key" || config.OutputDir != directory {
 		t.Fatalf("unexpected saved configuration: %#v", config)
 	}
 }
@@ -204,7 +242,7 @@ func TestConfigureDoesNotWriteInvalidConfiguration(t *testing.T) {
 func TestConfigureOverwritesExistingFileAfterValidation(t *testing.T) {
 	directory := t.TempDir()
 	path := filepath.Join(directory, ".env")
-	original := []byte("API_HOST=https://existing.test/v1\nAPI_KEY=existing\n")
+	original := []byte("API_HOST=https://existing.test/v1\nAPI_KEY=existing\nOUTPUT_DIR=custom-images\n")
 	if err := os.WriteFile(path, original, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +265,8 @@ func TestConfigureOverwritesExistingFileAfterValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Equal(raw, original) || config.Host != server.URL+"/v1" || config.Key != "replacement" || requests != 1 {
+	wantOutputDir := filepath.Join(directory, "custom-images")
+	if bytes.Equal(raw, original) || config.Host != server.URL+"/v1" || config.Key != "replacement" || config.OutputDir != wantOutputDir || requests != 1 {
 		t.Fatalf("existing configuration was not replaced after validation: requests=%d config=%#v", requests, config)
 	}
 }
@@ -334,6 +373,103 @@ func TestRequestTimeoutDefaultsToTenMinutes(t *testing.T) {
 	}
 	if values.Timeout != 45*time.Second {
 		t.Fatalf("explicit timeout = %s, want 45s", values.Timeout)
+	}
+}
+
+func TestDatedOutputDirUsesConfiguredRootAndCommandOverride(t *testing.T) {
+	configuredRoot := filepath.Join(t.TempDir(), "configured")
+	commandRoot := filepath.Join(t.TempDir(), "command")
+	date := time.Date(2026, time.August, 3, 23, 59, 0, 0, time.FixedZone("test", 8*60*60))
+
+	configured, err := datedOutputDir("", configuredRoot, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(configuredRoot, "2026", "8", "3"); configured != want {
+		t.Fatalf("configured output directory = %q, want %q", configured, want)
+	}
+
+	overridden, err := datedOutputDir(commandRoot, configuredRoot, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(commandRoot, "2026", "8", "3"); overridden != want {
+		t.Fatalf("command output directory = %q, want %q", overridden, want)
+	}
+	if _, err := datedOutputDir("", "", date); err == nil {
+		t.Fatal("empty output roots were accepted")
+	}
+}
+
+func TestDryRunAndSelfTestUseDatedConfiguredDirectory(t *testing.T) {
+	homeDir := t.TempDir()
+	homeVariable := "HOME"
+	if runtime.GOOS == "windows" {
+		homeVariable = "USERPROFILE"
+	}
+	t.Setenv(homeVariable, homeDir)
+	envPath := filepath.Join(homeDir, ".vk-gpt-image2-skills", ".env")
+	if err := os.MkdirAll(filepath.Dir(envPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outputRoot := filepath.Join(homeDir, "configured-output")
+	contents := "API_HOST=https://example.test/v1\nAPI_KEY=test\nOUTPUT_DIR=" + quoteDotenvValue(outputRoot) + "\n"
+	if err := os.WriteFile(envPath, []byte(contents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	started := time.Now()
+	var dryRunOutput, dryRunError bytes.Buffer
+	if code := realMainWithInput([]string{"--prompt", "dry run", "--dry-run"}, strings.NewReader(""), &dryRunOutput, &dryRunError); code != 0 {
+		t.Fatalf("dry run exited %d: %s", code, dryRunError.String())
+	}
+	finished := time.Now()
+	candidates := make(map[string]bool)
+	for _, instant := range []time.Time{started, finished} {
+		path, err := datedOutputDir("", outputRoot, instant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidates[path] = true
+	}
+	var datedDirectory string
+	for candidate := range candidates {
+		if strings.Contains(dryRunOutput.String(), "Output directory: "+candidate) {
+			datedDirectory = candidate
+			break
+		}
+	}
+	if datedDirectory == "" {
+		t.Fatalf("dry run did not report a dated configured directory: %s", dryRunOutput.String())
+	}
+
+	selfTestStarted := time.Now()
+	var selfTestOutput, selfTestError bytes.Buffer
+	if code := realMainWithInput([]string{"--self-test"}, strings.NewReader(""), &selfTestOutput, &selfTestError); code != 0 {
+		t.Fatalf("self-test exited %d: %s", code, selfTestError.String())
+	}
+	for _, instant := range []time.Time{selfTestStarted, time.Now()} {
+		path, err := datedOutputDir("", outputRoot, instant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidates[path] = true
+	}
+	var report selfTestReport
+	if err := json.Unmarshal(selfTestOutput.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	foundWritableCheck := false
+	for _, check := range report.Checks {
+		if check.Name == "output_dir_writable" && check.OK && candidates[check.Detail] {
+			foundWritableCheck = true
+		}
+	}
+	if !foundWritableCheck {
+		t.Fatalf("self-test did not check a dated configured directory: %#v", report.Checks)
+	}
+	if info, err := os.Stat(datedDirectory); err != nil || !info.IsDir() {
+		t.Fatalf("dated output directory was not created: %v", err)
 	}
 }
 
@@ -487,11 +623,16 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 	defer server.Close()
 	config := apiConfiguration{Host: server.URL + "/v1", Key: "test-key", Source: "test"}
 
-	generationDir := filepath.Join(t.TempDir(), "generation")
-	values, err := parseOptions([]string{"--prompt", "mock generation", "--target-size", "20x20", "--output-dir", generationDir}, io.Discard)
+	generationRoot := filepath.Join(t.TempDir(), "generation")
+	values, err := parseOptions([]string{"--prompt", "mock generation", "--target-size", "20x20", "--output-dir", generationRoot}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
+	values.OutputDir, err = datedOutputDir(values.OutputDir, config.OutputDir, time.Date(2026, time.August, 3, 0, 0, 0, 0, time.Local))
+	if err != nil {
+		t.Fatal(err)
+	}
+	generationDir := filepath.Join(generationRoot, "2026", "8", "3")
 	if code := runGeneration(context.Background(), values, config, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("generation exited %d", code)
 	}
@@ -511,11 +652,16 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(name, processedRoot)
 	}
-	editDir := filepath.Join(editRoot, "edit")
-	values, err = parseOptions([]string{"--prompt", "mock edit", "--image", source, "--mask-auto", "center", "--output-dir", editDir}, io.Discard)
+	editOutputRoot := filepath.Join(editRoot, "edit")
+	values, err = parseOptions([]string{"--prompt", "mock edit", "--image", source, "--mask-auto", "center", "--output-dir", editOutputRoot}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
+	values.OutputDir, err = datedOutputDir(values.OutputDir, config.OutputDir, time.Date(2026, time.August, 3, 0, 0, 0, 0, time.Local))
+	if err != nil {
+		t.Fatal(err)
+	}
+	editDir := filepath.Join(editOutputRoot, "2026", "8", "3")
 	if code := runGeneration(context.Background(), values, config, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("edit exited %d", code)
 	}

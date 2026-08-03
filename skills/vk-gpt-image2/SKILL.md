@@ -33,6 +33,7 @@ Recommended environment:
 - Required config: Windows `%USERPROFILE%/.vk-gpt-image2-skills/.env`; macOS `$HOME/.vk-gpt-image2-skills/.env`
 - API host setting: `API_HOST`
 - API key setting: `API_KEY`
+- Optional output root setting: `OUTPUT_DIR`
 - Official API note: `gpt-image-2` supports image generation and editing, including supported 4K sizes. Check the official OpenAI documentation for current pricing and model limits.
 
 Configure the user-level `.vk-gpt-image2-skills/.env` before making image API calls:
@@ -40,13 +41,16 @@ Configure the user-level `.vk-gpt-image2-skills/.env` before making image API ca
 ```dotenv
 API_HOST=https://api.openai.com/v1
 API_KEY=your_api_key
+OUTPUT_DIR=
 ```
 
-This user-level file is the only runtime configuration source for `API_HOST` and `API_KEY`. Do not read these settings from system environment variables, a repository-local `.env`, command-line options, legacy variable names, or built-in defaults. `.env.example` is only a template and is never a runtime configuration source.
+This user-level file is the only runtime configuration source for `API_HOST`, `API_KEY`, and the default image output root. Do not read these settings from system environment variables, a repository-local `.env`, legacy variable names, or built-in defaults. `.env.example` is only a template and is never a runtime configuration source. `--output-dir` may override only the configured output root.
+
+`OUTPUT_DIR` is optional. When it is missing or empty, use the directory containing this user-level `.env`. Resolve a relative value from the `.env` directory and use an absolute value directly; do not expand environment variables or `~`. Save every run under the local command-start date as `<root>/<year>/<month>/<day>` with unpadded month and day values, for example `<root>/2026/8/3`. An explicit `--output-dir` selects a different root but still receives the date directories.
 
 Accept `API_HOST` either with or without the `/v1` version path. Remove trailing slashes and append `/v1` automatically when the normalized path does not already end in `/v1`. Use the normalized address for validation and image requests. When `configure` writes `.env`, save the normalized address including `/v1`.
 
-If this exact user-level `.env` file is missing, stop the image request and tell the user that configuration is required. Ask the user to provide both `API_HOST` and `API_KEY` directly to the AI assistant. Never create a placeholder `.env`, never write untested credentials, and never expose the key in output. After receiving both values, pass one JSON object with the exact keys `API_HOST` and `API_KEY` to the selected executable's `configure` subcommand through standard input; it validates the credentials and writes the user-level `.env` automatically. Do not pass credentials as command-line arguments or system environment variables. The subcommand normalizes `API_HOST`, then validates access to `gpt-image-2` by querying `GET <normalized API_HOST>/models/gpt-image-2` first and, when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), falling back to `GET <normalized API_HOST>/models` and requiring `gpt-image-2` in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the list fallback. It creates or replaces the user-level `.env` only when a check authenticates successfully and confirms model `gpt-image-2`. If validation fails, report the sanitized error, keep any existing `.env` unchanged, and ask the user to check the values.
+If this exact user-level `.env` file is missing, stop the image request and tell the user that configuration is required. Ask the user to provide both `API_HOST` and `API_KEY` directly to the AI assistant. Never create a placeholder `.env`, never write untested credentials, and never expose the key in output. After receiving both values, pass one JSON object with the exact keys `API_HOST` and `API_KEY` to the selected executable's `configure` subcommand through standard input; it validates the credentials and writes the user-level `.env` automatically. Do not pass credentials as command-line arguments or system environment variables. The subcommand normalizes `API_HOST`, then validates access to `gpt-image-2` by querying `GET <normalized API_HOST>/models/gpt-image-2` first and, when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), falling back to `GET <normalized API_HOST>/models` and requiring `gpt-image-2` in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the list fallback. It creates or replaces the user-level `.env` only when a check authenticates successfully and confirms model `gpt-image-2`. On first configuration it writes the `.env` directory as `OUTPUT_DIR`; on reconfiguration it preserves an existing custom output root. If validation fails, report the sanitized error, keep any existing `.env` unchanged, and ask the user to check the values.
 
 Select the bundled executable for the current system:
 

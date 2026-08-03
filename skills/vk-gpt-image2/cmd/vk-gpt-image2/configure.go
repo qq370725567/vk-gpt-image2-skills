@@ -178,7 +178,8 @@ func writeConfigurationFile(path string, config apiConfiguration) error {
 		return err
 	}
 	contents := apiHostSetting + "=" + quoteDotenvValue(config.Host) + "\n" +
-		apiKeySetting + "=" + quoteDotenvValue(config.Key) + "\n"
+		apiKeySetting + "=" + quoteDotenvValue(config.Key) + "\n" +
+		outputDirSetting + "=" + quoteDotenvValue(config.OutputDir) + "\n"
 	if _, err := io.WriteString(file, contents); err != nil {
 		return err
 	}
@@ -203,6 +204,10 @@ func configureAPI(ctx context.Context, client *http.Client, path string, input c
 	endpoint, err := validateConfiguration(ctx, client, config)
 	if err != nil {
 		return configurationReport{}, err
+	}
+	config.OutputDir, err = existingConfiguredOutputDir(path)
+	if err != nil {
+		return configurationReport{}, fmt.Errorf("resolve existing %s: %w", outputDirSetting, err)
 	}
 	if err := writeConfigurationFile(path, config); err != nil {
 		return configurationReport{}, err

@@ -26,6 +26,7 @@ Includes a standalone Go CLI and binaries for four Windows and macOS platforms. 
 - Perform localized edits using an existing mask, an automatically generated mask, or a browser-based hand-drawn mask
 - Automatically preprocess large images, normalize masks, and generate edit-region previews
 - Support `b64_json` and URL responses while saving only image artifacts to the output directory
+- Configure an image output root and automatically partition runs by local year, month, and day
 - Return local absolute paths and clickable image preview links without attaching or rendering images inline
 - Include a fixed-field plain-text generation report with mode, dimensions, elapsed time, and file details
 - In Codex, wait 60 seconds initially and then every 20 seconds to balance responsiveness with long-task scroll stability
@@ -122,6 +123,7 @@ The configuration contains:
 ```dotenv
 API_HOST=your API address
 API_KEY=your API key
+OUTPUT_DIR=image output root (optional)
 ```
 
 The recommended approach is to ask the agent currently in use to configure the skill and provide the actual `API_HOST` and `API_KEY`. The skill invokes `configure` through standard input, validates the credentials and the `gpt-image-2` model, and then writes the user-level `.env` file.
@@ -133,6 +135,8 @@ Use the vk-gpt-image2 skill to configure the image service. API_HOST is https://
 Configuration behavior:
 
 - `API_HOST` may include or omit `/v1`; it is normalized automatically when saved.
+- `OUTPUT_DIR` is optional; missing or empty values use the `.env` directory, and relative paths resolve from that directory.
+- First-time configuration writes the `.env` directory as the default root; reconfiguring API credentials preserves an existing custom value.
 - The `.env` file is created or replaced only after successful validation.
 - Failed validation does not modify an existing configuration.
 - System environment variables, repository-local `.env` files, command-line keys, and legacy variable names are not read.
@@ -276,7 +280,7 @@ Common options:
 | `--n N` | Number of images to generate | `1` |
 | `--response-format` | `b64_json` or `url` | `b64_json` |
 | `--timeout SECONDS` | Per-request timeout | `600` |
-| `--output-dir PATH` | Output directory | `./gpt-image2-output` |
+| `--output-dir PATH` | Override the output root; date directories are still appended | `OUTPUT_DIR` or the `.env` directory |
 | `--target-size WIDTHxHEIGHT` | Crop and resize after generation | None |
 | `--dry-run` | Validate and print the request without calling the image API | Off |
 
@@ -284,19 +288,20 @@ See the [CLI reference](skills/vk-gpt-image2/references/cli.md) for all options 
 
 ## Output Files
 
-The default output directory is `gpt-image2-output` under the current directory. A normal generation request writes only final images. Mask edits may additionally write PNG masks and previews:
+The default output root comes from `OUTPUT_DIR`; when it is not configured, the user-level `.env` directory is used. Each run enters unpadded `<year>/<month>/<day>` directories based on the local command-start date. `--output-dir` overrides the root but still appends the date. A normal generation request writes only final images. Mask edits may additionally write PNG masks and previews:
 
 ```text
-gpt-image2-output/
-|-- image2_<timestamp>.png
-|-- generated-masks/
-|-- drawn-masks/
-`-- mask-overlays/
+<output-root>/
+`-- 2026/8/3/
+    |-- image2_<timestamp>.png
+    |-- generated-masks/
+    |-- drawn-masks/
+    `-- mask-overlays/
 ```
 
 - `*.png`: The generated or edited images.
 - `generated-masks/`, `drawn-masks/`, and `mask-overlays/`: Masks and edit-region previews.
-- Input images are still auto-oriented, resized, and transcoded as needed, but processed copies live in the system temporary directory and are deleted when the command finishes. The CLI no longer creates `gpt-image2-output/processed-inputs/`.
+- Input images are still auto-oriented, resized, and transcoded as needed, but processed copies live in the system temporary directory and are deleted when the command finishes. The CLI does not create `processed-inputs/` in the dated output directory.
 - Raw API responses and run summaries remain in memory and are not saved as JSON files.
 
 ## Retries and Error Handling

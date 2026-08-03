@@ -107,7 +107,7 @@ func newFlagSet(output io.Writer, values *options) *flag.FlagSet {
 	set.StringVar(&values.TargetSizeRaw, "target-size", "", "post-process to WIDTHxHEIGHT")
 	set.IntVar(&values.Count, "n", 1, "number of variants")
 	set.StringVar(&values.ResponseFormat, "response-format", "b64_json", "b64_json|url")
-	set.StringVar(&values.OutputDir, "output-dir", "gpt-image2-output", "output directory")
+	set.StringVar(&values.OutputDir, "output-dir", "", "output root directory; default OUTPUT_DIR or the .env directory")
 	set.StringVar(&values.Basename, "basename", "image2", "output basename")
 	timeoutSeconds := defaultRequestTimeoutSeconds
 	set.IntVar(&timeoutSeconds, "timeout", defaultRequestTimeoutSeconds, fmt.Sprintf("request timeout in seconds (default %d)", defaultRequestTimeoutSeconds))
@@ -193,9 +193,11 @@ func parseOptions(args []string, output io.Writer) (options, error) {
 		}
 		values.MaskCircle = &parsed
 	}
-	values.OutputDir, err = filepath.Abs(values.OutputDir)
-	if err != nil {
-		return values, err
+	if values.OutputDir != "" {
+		values.OutputDir, err = filepath.Abs(values.OutputDir)
+		if err != nil {
+			return values, err
+		}
 	}
 	for index, item := range values.Images {
 		values.Images[index], err = filepath.Abs(item)
@@ -218,6 +220,22 @@ func parseOptions(args []string, output io.Writer) (options, error) {
 }
 
 var errVersionPrinted = errors.New("version printed")
+
+func datedOutputDir(commandRoot, configuredRoot string, date time.Time) (string, error) {
+	root := commandRoot
+	if root == "" {
+		root = configuredRoot
+	}
+	if root == "" {
+		return "", fmt.Errorf("output root directory is empty")
+	}
+	absolute, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	year, month, day := date.Date()
+	return filepath.Join(filepath.Clean(absolute), strconv.Itoa(year), strconv.Itoa(int(month)), strconv.Itoa(day)), nil
+}
 
 func parseDimensions(value string) (dimensions, error) {
 	left, right, found := strings.Cut(strings.ToLower(value), "x")
@@ -349,6 +367,11 @@ func realMainWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer)
 			return 1
 		}
 		fmt.Fprintf(stderr, "Configuration error: %v\n", err)
+		return 1
+	}
+	values.OutputDir, err = datedOutputDir(values.OutputDir, config.OutputDir, time.Now())
+	if err != nil {
+		fmt.Fprintf(stderr, "Output directory error: %v\n", err)
 		return 1
 	}
 	if values.SelfTest {

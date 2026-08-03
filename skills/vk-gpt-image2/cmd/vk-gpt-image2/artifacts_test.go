@@ -134,8 +134,12 @@ func TestPackagedWindowsConfigurationBootstrap(t *testing.T) {
 	}
 	envPath := filepath.Join(directory, ".vk-gpt-image2-skills", ".env")
 	config, err := loadAPIConfiguration(envPath)
-	if err != nil || config.Key != "valid-key" || config.Host != server.URL+"/v1" {
+	if err != nil || config.Key != "valid-key" || config.Host != server.URL+"/v1" || config.OutputDir != filepath.Dir(envPath) {
 		t.Fatalf("packaged configure wrote invalid .env: %#v err=%v", config, err)
+	}
+	configuredValues, err := parseDotenv(envPath)
+	if err != nil || configuredValues[outputDirSetting] != filepath.Dir(envPath) {
+		t.Fatalf("packaged configure did not write %s: values=%#v err=%v", outputDirSetting, configuredValues, err)
 	}
 	original, err := os.ReadFile(envPath)
 	if err != nil {

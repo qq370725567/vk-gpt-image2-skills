@@ -17,13 +17,16 @@ Create the user-level `.env` at `%USERPROFILE%/.vk-gpt-image2-skills/.env` on Wi
 ```dotenv
 API_HOST=https://api.openai.com/v1
 API_KEY=your_api_key
+OUTPUT_DIR=
 ```
 
-The exact user-level path is the only runtime configuration source. Both `API_HOST` and `API_KEY` must be non-empty. The executable does not use API settings from system environment variables, repository-local `.env` files, CLI overrides, legacy setting names, `.env.example`, or built-in defaults.
+The exact user-level path is the only runtime configuration source. Both `API_HOST` and `API_KEY` must be non-empty. `OUTPUT_DIR` is optional; missing or empty values use the `.env` directory. Relative paths resolve from that directory, while absolute paths are used directly. The executable does not use API settings from system environment variables, repository-local `.env` files, CLI overrides, legacy setting names, `.env.example`, or built-in defaults.
+
+Generated artifacts are saved below `<OUTPUT_DIR>/<year>/<month>/<day>` using the local command-start date, for example `2026/8/3`. `--output-dir` overrides the root but does not disable date partitioning. If output creation fails, check the configured root and the dated path reported by `--self-test` for directory permissions.
 
 `API_HOST` may include or omit `/v1`. The executable removes trailing slashes and appends `/v1` automatically when needed. A successful `configure` call saves the normalized address including `/v1`.
 
-If the user-level `.env` is missing, the executable stops before any image request and tells the user to provide `API_HOST` and `API_KEY` to the AI assistant. The assistant must send those values as JSON to `"$EXE" configure` through standard input. The command performs a no-image validation request to `<normalized API_HOST>/models/gpt-image-2` first; when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), it falls back to `GET <normalized API_HOST>/models` and requires `gpt-image-2` in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the fallback. Only a successful authenticated response confirming `gpt-image-2` permits creation or replacement of the user-level `.env`. Invalid credentials, unavailable hosts/models, and malformed input never create a missing file or change an existing one.
+If the user-level `.env` is missing, the executable stops before any image request and tells the user to provide `API_HOST` and `API_KEY` to the AI assistant. The assistant must send those values as JSON to `"$EXE" configure` through standard input. The command performs a no-image validation request to `<normalized API_HOST>/models/gpt-image-2` first; when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), it falls back to `GET <normalized API_HOST>/models` and requires `gpt-image-2` in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the fallback. Only a successful authenticated response confirming `gpt-image-2` permits creation or replacement of the user-level `.env`. First-time configuration writes the `.env` directory as `OUTPUT_DIR`, and successful reconfiguration preserves an existing custom value. Invalid credentials, unavailable hosts/models, and malformed input never create a missing file or change an existing one.
 
 ## Retry Behavior
 

@@ -7,7 +7,7 @@ The edits convention is:
 - transparent pixels are edited
 - opaque pixels are preserved
 
-The script always uploads a normalized PNG alpha mask saved under `OUTPUT_DIR/generated-masks/`.
+The script always uploads a normalized PNG alpha mask saved under `DATED_OUTPUT_DIR/generated-masks/`.
 
 ## User-Provided Mask
 
@@ -55,8 +55,8 @@ The painter supports:
 - save/cancel
 
 Painted red areas become edit areas. The script saves the drawn mask under
-`OUTPUT_DIR/drawn-masks/`, normalizes it to the API alpha-mask convention under
-`OUTPUT_DIR/generated-masks/`, and then sends the normalized mask to `/v1/images/edits`.
+`DATED_OUTPUT_DIR/drawn-masks/`, normalizes it to the API alpha-mask convention under
+`DATED_OUTPUT_DIR/generated-masks/`, and then sends the normalized mask to `/v1/images/edits`.
 
 The painter can also be used standalone:
 
@@ -74,4 +74,5 @@ Modifiers:
 - `--mask-feather PX`: soften mask edge
 - `--no-mask-overlay`: skip overlay preview
 
-Mask overlays are saved under `OUTPUT_DIR/mask-overlays/` with red edit-area preview.
+Mask overlays are saved under `DATED_OUTPUT_DIR/mask-overlays/` with red edit-area preview. Here
+`DATED_OUTPUT_DIR` means the resolved output root plus the local `<year>/<month>/<day>` directories.

@@ -40,17 +40,18 @@ The executable loads exactly the user-level configuration file: `%USERPROFILE%/.
 ```dotenv
 API_HOST=https://api.openai.com/v1
 API_KEY=your_api_key
+OUTPUT_DIR=
 ```
 
-This exact user-level file and both fixed settings are required. It is the only runtime source for the API host and key: system environment variables used as API settings, repository-local `.env` files, command-line overrides, legacy setting names, `.env.example`, and built-in defaults are not used. `API_HOST` may include or omit `/v1`; the executable removes trailing slashes and appends `/v1` when needed before adding `/images/generations` or `/images/edits`.
+This exact user-level file and both API settings are required. `OUTPUT_DIR` is optional and defaults to the directory containing the `.env`. Relative output roots are resolved from the `.env` directory; absolute paths are used directly. Environment variables and `~` are not expanded. System environment variables used as API settings, repository-local `.env` files, command-line API credentials, legacy variable names, `.env.example`, and built-in API defaults are not used. `API_HOST` may include or omit `/v1`; the executable removes trailing slashes and appends `/v1` when needed before adding `/images/generations` or `/images/edits`.
 
-When the user-level `.env` is missing or needs replacement, provide `API_HOST` and `API_KEY` to the AI assistant. The assistant passes them as one JSON object to `"$EXE" configure` through standard input. This subcommand accepts no credential arguments, normalizes `API_HOST`, and validates access to `gpt-image-2`: it queries `GET <normalized API_HOST>/models/gpt-image-2` first and, when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), falls back to `GET <normalized API_HOST>/models` and requires `gpt-image-2` in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the list fallback. It creates or replaces the user-level `.env` only after successful authentication and model confirmation. The saved host includes `/v1`. Failed validation never creates a missing file or changes an existing one.
+When the user-level `.env` is missing or needs replacement, provide `API_HOST` and `API_KEY` to the AI assistant. The assistant passes them as one JSON object to `"$EXE" configure` through standard input. This subcommand accepts no credential arguments, normalizes `API_HOST`, and validates access to `gpt-image-2`: it queries `GET <normalized API_HOST>/models/gpt-image-2` first and, when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), falls back to `GET <normalized API_HOST>/models` and requires `gpt-image-2` in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the list fallback. It creates or replaces the user-level `.env` only after successful authentication and model confirmation. The saved host includes `/v1`; first-time configuration writes the `.env` directory as `OUTPUT_DIR`, while reconfiguration preserves an existing custom root. Failed validation never creates a missing file or changes an existing one.
 
 ## Image-To-Image
 
 - `--image PATH`: input/reference image. Repeat for multiple images.
 - `--clipboard-image`: save OS clipboard image to a temporary PNG and use it as `--image`.
-- `--clipboard-dir PATH`: directory for clipboard snapshots. Default `OUTPUT_DIR/clipboard-inputs`.
+- `--clipboard-dir PATH`: exact directory for clipboard snapshots. By default they use `<dated-output-directory>/clipboard-inputs`.
 
 ## Mask Editing
 
@@ -81,14 +82,14 @@ Preprocessing is enabled by default for input images.
 - `--max-input-megapixels N`: default `8`.
 - `--jpeg-quality N`: default `92`.
 
-Processed copies are created in the system temporary directory and deleted when the command finishes. They are not written under `OUTPUT_DIR`.
+Processed copies are created in the system temporary directory and deleted when the command finishes. They are not written under the dated output directory.
 
 ## Output
 
-- `--output-dir PATH`: default `./gpt-image2-output`.
+- `--output-dir PATH`: override the configured output root; the date directories are still appended.
 - `--basename NAME`: default `image2`.
 - `--target-size WIDTHxHEIGHT`: crop/resize each result after generation.
 - `--dry-run`: validate and print request details without calling the API.
 - `--self-test`: run offline environment checks and exit.
 
-The output directory contains image artifacts only. Raw API responses and run summaries are kept in memory and are not persisted as JSON files.
+Every run uses `<root>/<year>/<month>/<day>` based on the local command-start date, with unpadded month and day values. For example, a root of `/images` on August 3, 2026 writes to `/images/2026/8/3`. The dated output directory contains image artifacts only. Raw API responses and run summaries are kept in memory and are not persisted as JSON files.

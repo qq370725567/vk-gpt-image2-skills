@@ -11,16 +11,18 @@ import (
 )
 
 const (
-	apiHostSetting = "API_HOST"
-	apiKeySetting  = "API_KEY"
+	apiHostSetting   = "API_HOST"
+	apiKeySetting    = "API_KEY"
+	outputDirSetting = "OUTPUT_DIR"
 )
 
 var dotenvKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type apiConfiguration struct {
-	Host   string
-	Key    string
-	Source string
+	Host      string
+	Key       string
+	OutputDir string
+	Source    string
 }
 
 func userEnvPathFromHome(homeDir string) (string, error) {
@@ -148,6 +150,31 @@ func normalizeAPIHost(value string) (string, error) {
 	return parsed.String(), nil
 }
 
+func resolveConfiguredOutputDir(envPath, value string) (string, error) {
+	directory := strings.TrimSpace(value)
+	if directory == "" {
+		directory = filepath.Dir(envPath)
+	} else if !filepath.IsAbs(directory) {
+		directory = filepath.Join(filepath.Dir(envPath), directory)
+	}
+	absolute, err := filepath.Abs(directory)
+	if err != nil {
+		return "", fmt.Errorf("resolve %s: %w", outputDirSetting, err)
+	}
+	return filepath.Clean(absolute), nil
+}
+
+func existingConfiguredOutputDir(path string) (string, error) {
+	values, err := parseDotenv(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return resolveConfiguredOutputDir(path, "")
+		}
+		return "", err
+	}
+	return resolveConfiguredOutputDir(path, values[outputDirSetting])
+}
+
 func loadAPIConfiguration(path string) (apiConfiguration, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -173,5 +200,9 @@ func loadAPIConfiguration(path string) (apiConfiguration, error) {
 	if err != nil {
 		return apiConfiguration{}, err
 	}
-	return apiConfiguration{Host: host, Key: strings.TrimSpace(values[apiKeySetting]), Source: path}, nil
+	outputDir, err := resolveConfiguredOutputDir(path, values[outputDirSetting])
+	if err != nil {
+		return apiConfiguration{}, err
+	}
+	return apiConfiguration{Host: host, Key: strings.TrimSpace(values[apiKeySetting]), OutputDir: outputDir, Source: path}, nil
 }

@@ -26,6 +26,7 @@
 - 使用已有蒙版、自动蒙版或浏览器手绘蒙版进行局部编辑
 - 自动预处理大图，规范化蒙版并生成编辑区域预览
 - 支持 `b64_json` 和 URL 响应，只将图片产物保存到输出目录
+- 支持配置图片根目录，并按本地日期自动使用年/月/日子目录
 - 生成完成后返回本地绝对路径和可点击的图片预览链接，不附加或行内嵌入图片
 - 最终回复包含固定字段的纯文本生成报告，展示模式、尺寸、耗时和文件信息
 - 在 Codex 中首次等待 60 秒、之后每 20 秒等待一次，兼顾响应速度和长任务滚动稳定性
@@ -123,6 +124,7 @@ cp -R ./skills/vk-gpt-image2 "$CODEX_ROOT/skills/"
 ```dotenv
 API_HOST=你的 API 地址
 API_KEY=你的 API Key
+OUTPUT_DIR=图片保存根目录（可留空）
 ```
 
 推荐直接让正在使用的 Agent 调用 skill 进行配置，并提供实际的 `API_HOST` 和 `API_KEY`。skill 会通过标准输入调用 `configure`，先验证凭据和 `gpt-image-2` 模型，再写入用户级 `.env`。
@@ -134,6 +136,8 @@ API_KEY=你的 API Key
 配置行为：
 
 - `API_HOST` 可以包含或省略 `/v1`，保存时会自动规范化。
+- `OUTPUT_DIR` 可选；缺失或为空时使用 `.env` 所在目录，相对路径也从该目录解析。
+- 首次配置会写入 `.env` 所在目录作为默认根目录；重新配置 API 时保留已有自定义值。
 - 只有验证成功才创建或替换 `.env`。
 - 验证失败不会修改已有配置。
 - 不读取系统环境变量、仓库内 `.env`、命令行密钥或旧变量名。
@@ -277,7 +281,7 @@ EXE="./skills/vk-gpt-image2/bin/vk-gpt-image2-macos-arm64"
 | `--n N` | 生成数量 | `1` |
 | `--response-format` | `b64_json` 或 `url` | `b64_json` |
 | `--timeout SECONDS` | 单次请求超时 | `600` |
-| `--output-dir PATH` | 输出目录 | `./gpt-image2-output` |
+| `--output-dir PATH` | 覆盖输出根目录，仍追加日期目录 | `OUTPUT_DIR` 或 `.env` 所在目录 |
 | `--target-size WIDTHxHEIGHT` | 生成后裁剪缩放 | 无 |
 | `--dry-run` | 校验并打印请求，不调用图片 API | 关闭 |
 
@@ -285,19 +289,20 @@ EXE="./skills/vk-gpt-image2/bin/vk-gpt-image2-macos-arm64"
 
 ## 输出文件
 
-默认输出目录为当前目录下的 `gpt-image2-output`。普通生成请求只写入最终图片；使用蒙版编辑时，会按需额外写入 PNG 蒙版和预览图：
+默认输出根目录来自 `OUTPUT_DIR`，未配置时使用用户级 `.env` 所在目录。每次运行根据命令启动时的本地日期进入无补零的 `<年>/<月>/<日>` 子目录；`--output-dir` 可以覆盖根目录，但同样会追加日期。普通生成请求只写入最终图片；使用蒙版编辑时，会按需额外写入 PNG 蒙版和预览图：
 
 ```text
-gpt-image2-output/
-├── image2_<timestamp>.png
-├── generated-masks/
-├── drawn-masks/
-└── mask-overlays/
+<输出根目录>/
+└── 2026/8/3/
+    ├── image2_<timestamp>.png
+    ├── generated-masks/
+    ├── drawn-masks/
+    └── mask-overlays/
 ```
 
 - `*.png`：生成或编辑后的图片。
 - `generated-masks/`、`drawn-masks/`、`mask-overlays/`：蒙版及编辑区域预览。
-- 输入图片仍会按需自动旋转、缩放并转码，但处理副本位于系统临时目录，命令结束后自动删除，不会创建 `gpt-image2-output/processed-inputs/`。
+- 输入图片仍会按需自动旋转、缩放并转码，但处理副本位于系统临时目录，命令结束后自动删除，不会在日期输出目录中创建 `processed-inputs/`。
 - API 原始响应和运行摘要只在内存中使用，不会保存为 JSON 文件。
 
 ## 重试与错误处理
