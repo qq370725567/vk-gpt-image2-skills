@@ -172,6 +172,7 @@ Agent 会根据 `SKILL.md` 选择当前平台的二进制、整理英文图片�
 
 ```text
 生成报告
+
 状态              success
 生成模式          text-to-image
 模型              gpt-image-2
@@ -179,14 +180,11 @@ Agent 会根据 `SKILL.md` 选择当前平台的二进制、整理英文图片�
 输出尺寸          1254x1254
 图片数量          1
 
-
 生成耗时          3m 46s
 文件名            cute-kitten_20260803.png
 文件格式          PNG
 MIME 类型         image/png
 文件大小          2.8 MB
-
-
 
 保存时间          2026-08-03 20:14:19
 ```

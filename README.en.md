@@ -171,6 +171,7 @@ After a successful generation or edit, the final response begins with this fixed
 
 ```text
 Generation report
+
 Status             success
 Generation mode    text-to-image
 Model              gpt-image-2
@@ -178,14 +179,11 @@ Request size       1254x1254
 Output size        1254x1254
 Image count        1
 
-
 Generation time    3m 46s
 File name          cute-kitten_20260803.png
 File format        PNG
 MIME type          image/png
 File size          2.8 MB
-
-
 
 Saved at           2026-08-03 20:14:19
 ```
