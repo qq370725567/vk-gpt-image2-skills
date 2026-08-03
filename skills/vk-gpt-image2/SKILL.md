@@ -69,8 +69,61 @@ On macOS, run `chmod +x <executable>` once only if the checkout did not preserve
 8. Prefer `response_format=b64_json` for deterministic local PNG saving.
 9. Allow the default 600-second (10-minute) request timeout for single-image generation and editing. Use `--timeout` only when a different limit is needed.
 10. Before reporting success, verify that every image path being returned exists and is a regular file.
-11. Report every final image path as a native absolute path in plain text or inline code.
-12. After each image path, add a clickable Markdown file link labeled `Preview image N` (or the user's language equivalent) whose target is the same verified absolute image path. Wrap targets containing spaces in angle brackets, for example `[Preview image 1](<D:\images\generated image.png>)`. Do not use a `file://` URI. Clients that support local file links can render this as an open or preview control.
+11. Report each final image path exactly once as a native absolute path enclosed in inline code, for example `D:\images\generated.png`.
+12. After each image path, add a clickable Markdown file link labeled `Preview image N` (or the user's language equivalent) whose target is the same verified absolute image path. Wrap targets containing spaces in angle brackets, for example `[Preview image 1](<D:\images\generated image.png>)`. Do not use a `file://` URI. Clients that support local file links can render this as an open or preview button.
+13. Never embed or attach generated images in the final response. Do not use Markdown image syntax such as `![alt](path)`, generated-image or visualization blocks, or any other inline image-rendering mechanism.
+14. Do not call `view_image` or another image-output tool to verify a final generated artifact. Verify existence, regular-file status, format, and dimensions with filesystem and image-metadata APIs that return text only. Image viewers may emit an image event even when their output is not repeated in the final response.
+
+## Final Generation Report
+
+After a successful generation or edit, begin the final response with a fenced plain-text report in
+the user's language. Preserve the blank lines shown below, keep the field order fixed, and do not add
+or remove fields:
+
+```text
+Generation report
+Status             success
+Generation mode    text-to-image
+Model              gpt-image-2
+Request size       1254x1254
+Output size        1254x1254
+Image count        1
+
+
+Generation time    3m 46s
+File name          cute-kitten_20260803.png
+File format        PNG
+MIME type          image/png
+File size          2.8 MB
+
+
+
+Saved at           2026-08-03 20:14:19
+```
+
+- Measure generation time from immediately before starting the CLI image request until the CLI returns, including API retries and image saving. Format it as `Xm Ys`, or `Xs` when under one minute.
+- Use `text-to-image`, `image-to-image`, or `masked-edit` for generation mode.
+- Read output dimensions, format, MIME type, byte size, and local modification time with text-only filesystem and image-metadata APIs. Format file size with one decimal place using B, KB, or MB as appropriate.
+- For multiple images, list file names, output sizes, formats, MIME types, file sizes, and saved times as comma-separated values in output order. Do not add per-image report fields.
+- After the report, output each native absolute path and its clickable preview link as required above.
+
+## Codex Long Requests
+
+Minimize progress events when running the CLI in Codex. Codex clients can collapse tool and progress
+events when a turn completes, and some versions can retain a stale scroll position after that height
+reduction. Apply this guidance to every Codex surface that provides `functions.exec` and
+`functions.wait`, including the desktop app and VS Code extension.
+
+1. Run the image request in one `functions.exec` script with this first-line pragma:
+
+   ```javascript
+   // @exec: {"yield_time_ms": 60000, "max_output_tokens": 2000}
+   ```
+
+2. Give the nested shell command a timeout of at least 620000 milliseconds for the default image request.
+3. If the initial exec script yields a cell ID after 60 seconds, call `functions.wait` with `yield_time_ms: 20000` and `max_tokens: 2000`. Repeat at 20-second intervals only while the cell remains active; do not use another 60-second wait.
+4. Never poll an image request at 1000 or 10000 milliseconds. Do not issue repeated commentary for empty waits; provide at most one concise progress update per minute.
+5. After completion, perform all text-only file and image-metadata checks in one tool call.
 
 ## Size Selection
 

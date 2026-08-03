@@ -26,7 +26,9 @@ Includes a standalone Go CLI and binaries for four Windows and macOS platforms. 
 - Perform localized edits using an existing mask, an automatically generated mask, or a browser-based hand-drawn mask
 - Automatically preprocess large images, normalize masks, and generate edit-region previews
 - Support `b64_json` and URL responses while saving only image artifacts to the output directory
-- Return local absolute paths and clickable image preview links after generation
+- Return local absolute paths and clickable image preview links without attaching or rendering images inline
+- Include a fixed-field plain-text generation report with mode, dimensions, elapsed time, and file details
+- In Codex, wait 60 seconds initially and then every 20 seconds to balance responsiveness with long-task scroll stability
 - Support multiple image outputs, post-generation crop and resize, and retries for recoverable errors
 - Strictly validate `API_HOST`, `API_KEY`, and `gpt-image-2` model availability
 - Include the runtime environment, with no additional Python, Node.js, Go, or third-party runtime installation required
@@ -163,7 +165,32 @@ Localized repainting:
 Use the vk-gpt-image2 skill to open the hand-drawn mask tool. I want to mark the area to replace, then change that area into a bouquet of white flowers.
 ```
 
-The agent selects the correct platform binary according to `SKILL.md`, converts the request into an English image prompt, calls the API, and returns the local absolute paths of the generated images. Each image also includes a clickable local preview link, allowing clients with local file-link support to open or preview it directly.
+The agent selects the correct platform binary according to `SKILL.md`, converts the request into an English image prompt, and calls the API. After generation, it returns each local absolute image path together with an ordinary clickable text preview link. It does not use attachment-style image blocks or Markdown image syntax to render the result inline.
+
+After a successful generation or edit, the final response begins with this fixed-field report and preserves the group spacing:
+
+```text
+Generation report
+Status             success
+Generation mode    text-to-image
+Model              gpt-image-2
+Request size       1254x1254
+Output size        1254x1254
+Image count        1
+
+
+Generation time    3m 46s
+File name          cute-kitten_20260803.png
+File format        PNG
+MIME type          image/png
+File size          2.8 MB
+
+
+
+Saved at           2026-08-03 20:14:19
+```
+
+In Codex, image requests wait 60 seconds initially and then every 20 seconds while still running. They do not use 1-second or 10-second polling or another consecutive 60-second wait. This rule applies to both the desktop app and VS Code extension. It returns completed results promptly while reducing the number of tool events collapsed after long tasks, working around client versions that retain a stale scroll position after the content height shrinks.
 
 ## Default Size Rules
 
