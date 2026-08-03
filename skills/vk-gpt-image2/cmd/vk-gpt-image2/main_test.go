@@ -120,6 +120,44 @@ func TestConfigureWritesOnlyAfterSuccessfulValidation(t *testing.T) {
 	}
 }
 
+func TestConfigureFallsBackToModelListWhenSingleModelEndpointUnsupported(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, ".env")
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		requests++
+		response.Header().Set("Content-Type", "application/json")
+		switch request.URL.Path {
+		case "/v1/models/gpt-image-2":
+			response.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(response).Encode(map[string]any{"error": map[string]any{"message": "not found"}})
+		case "/v1/models":
+			_ = json.NewEncoder(response).Encode(map[string]any{"data": []any{
+				map[string]any{"id": "gpt-5.6-sol"},
+				map[string]any{"id": "gpt-image-2"},
+			}})
+		default:
+			t.Errorf("unexpected validation path: %s", request.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	report, err := configureAPI(context.Background(), server.Client(), path, configurationInput{APIHost: server.URL, APIKey: "valid-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.OK || report.Model != "gpt-image-2" || requests != 2 {
+		t.Fatalf("unexpected configuration report: %#v; requests=%d", report, requests)
+	}
+	config, err := loadAPIConfiguration(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Host != server.URL+"/v1" || config.Key != "valid-key" {
+		t.Fatalf("unexpected saved configuration: %#v", config)
+	}
+}
+
 func TestNormalizeAPIHostAppendsVersionPath(t *testing.T) {
 	tests := map[string]string{
 		"https://api.openai.com":              "https://api.openai.com/v1",

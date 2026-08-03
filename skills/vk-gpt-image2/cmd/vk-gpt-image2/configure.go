@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,35 +65,92 @@ func normalizeConfigurationInput(input configurationInput) (apiConfiguration, er
 }
 
 func validateConfiguration(ctx context.Context, client *http.Client, config apiConfiguration) (string, error) {
-	endpoint := config.Host + "/models/gpt-image-2"
+	single := config.Host + "/models/gpt-image-2"
+	singleErr := confirmSingleModel(ctx, client, config, single)
+	if singleErr == nil {
+		return single, nil
+	}
+	var urlErr *url.Error
+	if errors.As(singleErr, &urlErr) {
+		// Network-level failure (host unreachable, timeout): the list endpoint
+		// would fail identically, so stop without a second request.
+		return single, singleErr
+	}
+	// Some gateways (commonly AI-router proxies) do not implement the
+	// single-model endpoint GET /models/{model} and only support the list
+	// endpoint. Fall back to GET /models and require gpt-image-2 in the
+	// returned model list before writing the configuration.
+	list := config.Host + "/models"
+	if listErr := confirmModelList(ctx, client, config, list); listErr == nil {
+		return list, nil
+	} else {
+		return list, fmt.Errorf("single-model endpoint %s failed: %v; list endpoint %s failed: %v", single, singleErr, list, listErr)
+	}
+}
+
+func confirmSingleModel(ctx context.Context, client *http.Client, config apiConfiguration, endpoint string) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return endpoint, err
+		return err
 	}
 	request.Header.Set("Authorization", "Bearer "+config.Key)
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("User-Agent", "Codex vk-gpt-image2 skill configuration validator")
 	response, err := client.Do(request)
 	if err != nil {
-		return endpoint, fmt.Errorf("validation request failed: %w", err)
+		return fmt.Errorf("validation request failed: %w", err)
 	}
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, configurationResponseLimit))
 	if err != nil {
-		return endpoint, fmt.Errorf("read validation response: %w", err)
+		return fmt.Errorf("read validation response: %w", err)
 	}
 	payload := make(map[string]any)
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return endpoint, fmt.Errorf("validation response was not JSON (HTTP %d)", response.StatusCode)
+		return fmt.Errorf("validation response was not JSON (HTTP %d)", response.StatusCode)
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return endpoint, fmt.Errorf("validation returned HTTP %d: %s", response.StatusCode, errorText(responseError(payload)))
+		return fmt.Errorf("validation returned HTTP %d: %s", response.StatusCode, errorText(responseError(payload)))
 	}
 	modelID, _ := payload["id"].(string)
 	if modelID != "gpt-image-2" {
-		return endpoint, fmt.Errorf("validation response did not confirm model gpt-image-2")
+		return fmt.Errorf("validation response did not confirm model gpt-image-2")
 	}
-	return endpoint, nil
+	return nil
+}
+
+func confirmModelList(ctx context.Context, client *http.Client, config apiConfiguration, endpoint string) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Authorization", "Bearer "+config.Key)
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("User-Agent", "Codex vk-gpt-image2 skill configuration validator")
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("validation request failed: %w", err)
+	}
+	defer response.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(response.Body, configurationResponseLimit))
+	if err != nil {
+		return fmt.Errorf("read validation response: %w", err)
+	}
+	payload := make(map[string]any)
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return fmt.Errorf("validation response was not JSON (HTTP %d)", response.StatusCode)
+	}
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("validation returned HTTP %d: %s", response.StatusCode, errorText(responseError(payload)))
+	}
+	items, _ := payload["data"].([]any)
+	for _, item := range items {
+		entry, _ := item.(map[string]any)
+		if modelID, _ := entry["id"].(string); modelID == "gpt-image-2" {
+			return nil
+		}
+	}
+	return fmt.Errorf("validation response listed no gpt-image-2 model (HTTP %d)", response.StatusCode)
 }
 
 func quoteDotenvValue(value string) string {
