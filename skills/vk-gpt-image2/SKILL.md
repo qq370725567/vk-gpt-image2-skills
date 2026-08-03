@@ -73,8 +73,8 @@ On macOS, run `chmod +x <executable>` once only if the checkout did not preserve
 8. Prefer `response_format=b64_json` for deterministic local PNG saving.
 9. Allow the default 600-second (10-minute) request timeout for single-image generation and editing. Use `--timeout` only when a different limit is needed.
 10. Before reporting success, verify that every image path being returned exists and is a regular file.
-11. Report each final image path exactly once as a native absolute path enclosed in inline code, for example `D:\images\generated.png`.
-12. After each image path, add a clickable Markdown file link labeled `Preview image N` (or the user's language equivalent) whose target is the same verified absolute image path. Wrap targets containing spaces in angle brackets, for example `[Preview image 1](<D:\images\generated image.png>)`. Do not use a `file://` URI. Clients that support local file links can render this as an open or preview button.
+11. Display each final image path as visible text exactly once, in the report's `File path` field, using its native absolute form, for example `D:\images\generated.png`.
+12. After the report, add only a clickable Markdown file link for each image labeled `Preview image N` (or the user's language equivalent). Target each link to the same verified absolute image path, but do not print the path again as visible text. Wrap targets containing spaces in angle brackets, for example `[Preview image 1](<D:\images\generated image.png>)`. Do not use a `file://` URI. Clients that support local file links can render this as an open or preview button.
 13. Never embed or attach generated images in the final response. Do not use Markdown image syntax such as `![alt](path)`, generated-image or visualization blocks, or any other inline image-rendering mechanism.
 14. Do not call `view_image` or another image-output tool to verify a final generated artifact. Verify existence, regular-file status, format, and dimensions with filesystem and image-metadata APIs that return text only. Image viewers may emit an image event even when their output is not repeated in the final response.
 
@@ -96,6 +96,7 @@ Image count        1
 
 Generation time    3m 46s
 File name          cute-kitten_20260803.png
+File path          D:\images\cute-kitten_20260803.png
 File format        PNG
 MIME type          image/png
 File size          2.8 MB
@@ -106,8 +107,8 @@ Saved at           2026-08-03 20:14:19
 - Measure generation time from immediately before starting the CLI image request until the CLI returns, including API retries and image saving. Format it as `Xm Ys`, or `Xs` when under one minute.
 - Use `text-to-image`, `image-to-image`, or `masked-edit` for generation mode.
 - Read output dimensions, format, MIME type, byte size, and local modification time with text-only filesystem and image-metadata APIs. Format file size with one decimal place using B, KB, or MB as appropriate.
-- For multiple images, list file names, output sizes, formats, MIME types, file sizes, and saved times as comma-separated values in output order. Do not add per-image report fields.
-- After the report, output each native absolute path and its clickable preview link as required above.
+- For multiple images, list file names, file paths, output sizes, formats, MIME types, file sizes, and saved times as comma-separated values in output order. Do not add per-image report fields.
+- After the report, output only the clickable preview links required above. Do not repeat any native absolute path as visible text below the report.
 
 ## Codex Long Requests
 

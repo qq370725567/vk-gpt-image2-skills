@@ -27,7 +27,7 @@ Includes a standalone Go CLI and binaries for four Windows and macOS platforms. 
 - Automatically preprocess large images, normalize masks, and generate edit-region previews
 - Support `b64_json` and URL responses while saving only image artifacts to the output directory
 - Configure an image output root and automatically partition runs by local year, month, and day
-- Return local absolute paths and clickable image preview links without attaching or rendering images inline
+- Show local absolute paths in the generation report and keep only clickable image preview links below it, without attaching or rendering images inline
 - Include a fixed-field plain-text generation report with mode, dimensions, elapsed time, and file details
 - In Codex, wait 60 seconds initially and then every 20 seconds to balance responsiveness with long-task scroll stability
 - Support multiple image outputs, post-generation crop and resize, and retries for recoverable errors
@@ -169,7 +169,7 @@ Localized repainting:
 Use the vk-gpt-image2 skill to open the hand-drawn mask tool. I want to mark the area to replace, then change that area into a bouquet of white flowers.
 ```
 
-The agent selects the correct platform binary according to `SKILL.md`, converts the request into an English image prompt, and calls the API. After generation, it returns each local absolute image path together with an ordinary clickable text preview link. It does not use attachment-style image blocks or Markdown image syntax to render the result inline.
+The agent selects the correct platform binary according to `SKILL.md`, converts the request into an English image prompt, and calls the API. After generation, it writes each local absolute path in the generation report. Below the report, it keeps only ordinary clickable text preview links without displaying the paths again. It does not use attachment-style image blocks or Markdown image syntax to render the result inline.
 
 After a successful generation or edit, the final response begins with this fixed-field report and preserves the group spacing:
 
@@ -185,12 +185,15 @@ Image count        1
 
 Generation time    3m 46s
 File name          cute-kitten_20260803.png
+File path          D:\images\cute-kitten_20260803.png
 File format        PNG
 MIME type          image/png
 File size          2.8 MB
 
 Saved at           2026-08-03 20:14:19
 ```
+
+Below the report, only the `Preview image N` link buttons are shown; the file paths are not repeated.
 
 In Codex, image requests wait 60 seconds initially and then every 20 seconds while still running. They do not use 1-second or 10-second polling or another consecutive 60-second wait. This rule applies to both the desktop app and VS Code extension. It returns completed results promptly while reducing the number of tool events collapsed after long tasks, working around client versions that retain a stale scroll position after the content height shrinks.
 

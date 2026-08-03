@@ -1,4 +1,4 @@
 interface:
   display_name: "GPT Image 2"
   short_description: "通过 OpenAI gpt-image-2 生成和编辑图片"
-  default_prompt: "使用 $vk-gpt-image2 根据以下描述生成或编辑图片；在 Codex 中首次等待 60 秒，之后每 20 秒等待一次，最终先输出固定字段的生成报告，再返回图片的原生绝对路径和可点击的本地预览链接，但不要附加或行内嵌入图片；如果缺少用户目录中的 .env，先引导我提供 API_HOST 和 API_KEY，验证可用后再自动写入配置。"
+  default_prompt: "使用 $vk-gpt-image2 根据以下描述生成或编辑图片；在 Codex 中首次等待 60 秒，之后每 20 秒等待一次，最终将原生绝对路径写入固定字段的生成报告，报告下方只保留可点击的本地预览链接，不再显示路径文本，也不要附加或行内嵌入图片；如果缺少用户目录中的 .env，先引导我提供 API_HOST 和 API_KEY，验证可用后再自动写入配置。"
