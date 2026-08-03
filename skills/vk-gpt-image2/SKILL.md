@@ -74,9 +74,10 @@ On macOS, run `chmod +x <executable>` once only if the checkout did not preserve
 9. Allow the default 600-second (10-minute) request timeout for single-image generation and editing. Use `--timeout` only when a different limit is needed.
 10. Before reporting success, verify that every image path being returned exists and is a regular file.
 11. Display each final image path as visible text exactly once, in the report's `File path` field, using its native absolute form, for example `D:\images\generated.png`.
-12. After the report, add only a clickable Markdown file link for each image labeled `Preview image N` (or the user's language equivalent). Target each link to the same verified absolute image path, but do not print the path again as visible text. Wrap targets containing spaces in angle brackets, for example `[Preview image 1](<D:\images\generated image.png>)`. Do not use a `file://` URI. Clients that support local file links can render this as an open or preview button.
-13. Never embed or attach generated images in the final response. Do not use Markdown image syntax such as `![alt](path)`, generated-image or visualization blocks, or any other inline image-rendering mechanism.
-14. Do not call `view_image` or another image-output tool to verify a final generated artifact. Verify existence, regular-file status, format, and dimensions with filesystem and image-metadata APIs that return text only. Image viewers may emit an image event even when their output is not repeated in the final response.
+12. After the report, add a clickable Markdown file link for each image labeled `Preview image N` (or the user's language equivalent). Target each link to the same verified absolute image path, but do not print the path again as visible text. Wrap targets containing spaces in angle brackets, for example `[Preview image 1](<D:\images\generated image.png>)`. Do not use a `file://` URI. Clients that support local file links can render this as an open or preview button.
+13. Directly below the preview link or links, add this brief notice in the user's language: `If clicking the preview button has no effect, copy the file path and open it in File Explorer.` For Chinese, use exactly `如果点击预览按钮没有效果，请直接复制文件路径到资源管理器打开。` On macOS, name Finder instead of File Explorer.
+14. Never embed or attach generated images in the final response. Do not use Markdown image syntax such as `![alt](path)`, generated-image or visualization blocks, or any other inline image-rendering mechanism.
+15. Do not call `view_image` or another image-output tool to verify a final generated artifact. Verify existence, regular-file status, format, and dimensions with filesystem and image-metadata APIs that return text only. Image viewers may emit an image event even when their output is not repeated in the final response.
 
 ## Final Generation Report
 
@@ -108,7 +109,7 @@ Saved at           2026-08-03 20:14:19
 - Use `text-to-image`, `image-to-image`, or `masked-edit` for generation mode.
 - Read output dimensions, format, MIME type, byte size, and local modification time with text-only filesystem and image-metadata APIs. Format file size with one decimal place using B, KB, or MB as appropriate.
 - For multiple images, list file names, file paths, output sizes, formats, MIME types, file sizes, and saved times as comma-separated values in output order. Do not add per-image report fields.
-- After the report, output only the clickable preview links required above. Do not repeat any native absolute path as visible text below the report.
+- After the report, output the clickable preview links followed by the required notice. Do not repeat any native absolute path as visible text below the report.
 
 ## Codex Long Requests
 
