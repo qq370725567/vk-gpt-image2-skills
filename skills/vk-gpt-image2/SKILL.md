@@ -1,6 +1,6 @@
 ---
 name: vk-gpt-image2
-description: Generate and edit images with OpenAI's gpt-image-2 Image API. Use when the user asks Codex to create, test, or save an image from a text description, make wallpaper or illustration assets, perform image-to-image generation from reference images or clipboard images, use masks/inpainting, verify OpenAI image generation, or troubleshoot image-generation responses such as empty data, b64_json, URL output, quota errors, or content policy errors.
+description: Use this skill when the user wants to generate or edit images with gpt-image-2, including text-to-image generation, image-to-image generation from local or clipboard reference images, wallpaper or illustration creation, mask-based editing and inpainting, saving or testing generated images
 ---
 
 # GPT Image 2

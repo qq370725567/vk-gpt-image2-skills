@@ -1,0 +1,294 @@
+# vk-gpt-image2-skills
+
+面向 AI Agent 的 `gpt-image-2` 图片生成与编辑 skill，内置独立 Go CLI 和 Windows、macOS 四个平台二进制。它不绑定特定 Agent 产品：任何能够读取 `SKILL.md` 并调用本地命令的 Agent 都可以使用，也可以绕过 Agent 直接运行 CLI。
+
+安装后，可以直接用自然语言让 Agent 完成文生图、参考图生成、局部重绘、剪贴板取图、结果保存和故障诊断。
+
+项目默认调用 OpenAI 格式的 Image API：
+
+```text
+POST /v1/images/generations
+POST /v1/images/edits
+```
+
+## 功能
+
+- 文本生成图片
+- 单张或多张参考图生成图片
+- 从系统剪贴板读取图片
+- 使用已有蒙版、自动蒙版或浏览器手绘蒙版进行局部编辑
+- 自动预处理大图，规范化蒙版并生成编辑区域预览
+- 支持 `b64_json` 和 URL 响应，自动保存图片、原始响应和运行摘要
+- 支持多图输出、输出后裁剪缩放和可恢复错误重试
+- 严格验证 `API_HOST`、`API_KEY` 和 `gpt-image-2` 模型可用性
+- 内置运行时环境，无需额外安装 Python、Node.js、Go 或第三方运行时
+
+## 平台支持
+
+仓库随附以下独立二进制：
+
+| 系统 | 架构 | 文件 |
+| --- | --- | --- |
+| Windows | x64 | `vk-gpt-image2-windows-amd64.exe` |
+| Windows | ARM64 | `vk-gpt-image2-windows-arm64.exe` |
+| macOS | Intel | `vk-gpt-image2-macos-amd64` |
+| macOS | Apple Silicon | `vk-gpt-image2-macos-arm64` |
+
+二进制位于 [`skills/vk-gpt-image2/bin`](skills/vk-gpt-image2/bin)。macOS 检出后如果没有保留可执行权限，首次运行前执行：
+
+```bash
+chmod +x skills/vk-gpt-image2/bin/vk-gpt-image2-macos-*
+```
+
+## 安装到 Agent
+
+克隆仓库：
+
+```bash
+git clone https://github.com/qq370725567/vk-gpt-image2-skills.git
+cd vk-gpt-image2-skills
+```
+
+将完整的 [`skills/vk-gpt-image2`](skills/vk-gpt-image2) 目录复制到所用 Agent 的 skills 目录，并让 Agent 加载其中的 `SKILL.md`。不同 Agent 的 skill 发现路径和调用语法可能不同，请以对应产品的说明为准；运行时需要允许 Agent 调用当前平台的随附二进制。
+
+### Codex 安装示例
+
+Codex 的默认安装目录为：
+
+- Windows：`%USERPROFILE%/.codex/skills/vk-gpt-image2`
+- macOS：`$HOME/.codex/skills/vk-gpt-image2`
+- 设置了 `CODEX_HOME` 时：`$CODEX_HOME/skills/vk-gpt-image2`
+
+Windows PowerShell 示例：
+
+```powershell
+$codexRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE ".codex" }
+$target = Join-Path $codexRoot "skills\vk-gpt-image2"
+New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+Copy-Item -Recurse -Force ".\skills\vk-gpt-image2" $target
+```
+
+macOS 示例：
+
+```bash
+CODEX_ROOT="${CODEX_HOME:-$HOME/.codex}"
+mkdir -p "$CODEX_ROOT/skills"
+cp -R ./skills/vk-gpt-image2 "$CODEX_ROOT/skills/"
+```
+
+安装完成后重新打开 Codex 会话，使 skill 被重新发现。其他 Agent 使用相同的 `vk-gpt-image2` 目录内容，只需改为其对应的 skills 路径。
+
+## 首次配置
+
+图片请求只从用户目录中的固定配置文件读取 API 设置：
+
+| 系统 | 配置文件 |
+| --- | --- |
+| Windows | `%USERPROFILE%/.vk-gpt-image2-skills/.env` |
+| macOS | `$HOME/.vk-gpt-image2-skills/.env` |
+
+配置包含：
+
+```dotenv
+API_HOST=你的 API 地址
+API_KEY=你的 API Key
+```
+
+推荐直接让正在使用的 Agent 调用 skill 进行配置，并提供实际的 `API_HOST` 和 `API_KEY`。skill 会通过标准输入调用 `configure`，先验证凭据和 `gpt-image-2` 模型，再写入用户级 `.env`。
+
+```text
+使用 vk-gpt-image2 skill 配置图片服务。API_HOST 是 https://api.openai.com（这里改成你的 API 地址），API_KEY sk-xxxx（这里改成你的 API Key）。
+```
+
+配置行为：
+
+- `API_HOST` 可以包含或省略 `/v1`，保存时会自动规范化。
+- 只有验证成功才创建或替换 `.env`。
+- 验证失败不会修改已有配置。
+- 不读取系统环境变量、仓库内 `.env`、命令行密钥或旧变量名。
+
+## 在 Agent 中使用
+
+不同 Agent 的显式 skill 调用语法可能不同。下面使用通用自然语言示例；如果所用 Agent 支持 `/skill-name` 语法，也可以把 `vk-gpt-image2 skill` 写成 `/vk-gpt-image2`。
+
+文生图：
+
+```text
+使用 vk-gpt-image2 skill 生成一张 16:9 的电影感桌面壁纸：日落时绿色山丘上空出现金色闪电，不要文字和水印。
+```
+
+参考图生成：
+
+```text
+使用 vk-gpt-image2 skill，以 D:\images\reference.png 为参考，生成一张 3:2 的写实旅行海报，不要文字和水印。
+```
+
+剪贴板图片编辑：
+
+```text
+使用 vk-gpt-image2 skill 编辑我剪贴板中的图片，把背景改为雨夜街道，保留人物外观。
+```
+
+局部重绘：
+
+```text
+使用 vk-gpt-image2 skill 打开手绘蒙版工具，我要圈出需要替换的区域，然后把该区域改成一束白色鲜花。
+```
+
+Agent 会根据 `SKILL.md` 选择当前平台的二进制、整理英文图片提示词、调用 API，并返回生成图片与摘要文件的本地路径。
+
+## 默认尺寸规则
+
+当用户直接给出 `WIDTHxHEIGHT` 时，skill 会优先使用该像素尺寸。只给出支持的图片比例时，skill 会映射为下表尺寸并显式传给 `--size`：
+
+| 图片比例 | 请求尺寸 |
+| --- | --- |
+| 1:1 | `1254x1254` |
+| 3:2 | `1536x1024` |
+| 2:3 | `1024x1536` |
+| 16:9 | `1672x940` |
+| 9:16 | `940x1672` |
+| 4:3 | `1451x1084` |
+| 3:4 | `1084x1451` |
+| 21:9 | `1922x818` |
+
+尺寸选择顺序：
+
+1. 用户指定 `WIDTHxHEIGHT`：严格使用该值。
+2. 用户只指定支持的比例：使用表中的映射尺寸。
+3. 尺寸和比例均未指定：使用 `1254x1254`。
+4. 只指定了未列出的比例：要求补充像素尺寸或选择支持的比例，不静默近似。
+
+CLI 不提供 `--aspect-ratio` 参数；直接调用 CLI 时使用 `--size WIDTHxHEIGHT`。未传 `--size` 的 CLI 默认值同样是 `1254x1254`。
+
+## 直接使用 CLI
+
+下面以 macOS/Linux 风格命令为例，Windows PowerShell 中将 `$EXE` 设置为对应 `.exe` 路径即可。
+
+```bash
+EXE="./skills/vk-gpt-image2/bin/vk-gpt-image2-macos-arm64"
+```
+
+文生图：
+
+```bash
+"$EXE" \
+  --prompt "A cinematic desktop wallpaper of golden lightning over green hills at sunset, no text, no watermark." \
+  --size 1672x940
+```
+
+参考图生成：
+
+```bash
+"$EXE" \
+  --image "/absolute/path/to/reference.png" \
+  --prompt "Create a new photorealistic image inspired by the reference, no text, no watermark." \
+  --size 1536x1024
+```
+
+自动矩形蒙版：
+
+```bash
+"$EXE" \
+  --image "/absolute/path/to/source.png" \
+  --mask-auto rect \
+  --mask-rect 120,80,640,360 \
+  --prompt "Replace only the masked area with white flowers. Preserve everything else."
+```
+
+浏览器手绘蒙版：
+
+```bash
+"$EXE" \
+  --image "/absolute/path/to/source.png" \
+  --mask-draw \
+  --prompt "Replace only the painted area. Preserve everything else."
+```
+
+离线自检：
+
+```bash
+"$EXE" --self-test
+```
+
+常用参数：
+
+| 参数 | 说明 | 默认值 |
+| --- | --- | --- |
+| `--prompt TEXT` | 英文图片提示词 | 无 |
+| `--prompt-file PATH` | UTF-8 提示词文件 | 无 |
+| `--image PATH` | 输入或参考图，可重复 | 无 |
+| `--clipboard-image` | 使用剪贴板图片 | 关闭 |
+| `--size WIDTHxHEIGHT` | API 请求尺寸 | `1254x1254` |
+| `--n N` | 生成数量 | `1` |
+| `--response-format` | `b64_json` 或 `url` | `b64_json` |
+| `--timeout SECONDS` | 单次请求超时 | `600` |
+| `--output-dir PATH` | 输出目录 | `./gpt-image2-output` |
+| `--target-size WIDTHxHEIGHT` | 生成后裁剪缩放 | 无 |
+| `--dry-run` | 校验并打印请求，不调用图片 API | 关闭 |
+
+完整参数见 [CLI 参考](skills/vk-gpt-image2/references/cli.md)，蒙版细节见 [蒙版编辑参考](skills/vk-gpt-image2/references/mask.md)。
+
+## 输出文件
+
+默认输出目录为当前目录下的 `gpt-image2-output`。一次正常请求会按需生成：
+
+```text
+gpt-image2-output/
+├── image2_<timestamp>.png
+├── image2_<timestamp>.response.json
+├── image2_<timestamp>.summary.json
+├── processed-inputs/
+├── generated-masks/
+├── drawn-masks/
+└── mask-overlays/
+```
+
+- `*.png`：生成或编辑后的图片。
+- `*.response.json`：API 原始响应。
+- `*.summary.json`：请求模式、尺寸、输出路径和处理结果索引。
+- `processed-inputs/`：自动缩放或转码后的上传图片。
+- `generated-masks/`、`drawn-masks/`、`mask-overlays/`：蒙版及编辑区域预览。
+
+## 重试与错误处理
+
+CLI 会重试网络错误、超时、HTTP `408`、`429`、`5xx` 和一次空 `data` 响应；不会重试 `401`、`403`、`insufficient_quota` 或 `content_policy_violation`。
+
+请求失败时，尝试响应会以 `.attemptN` 文件保存在输出目录。详细排查方法见 [故障排查](skills/vk-gpt-image2/references/troubleshooting.md)。
+
+## 校验随附二进制
+
+SHA-256 校验值位于 [`SHA256SUMS`](skills/vk-gpt-image2/bin/SHA256SUMS)。macOS 可在 `bin` 目录运行：
+
+```bash
+shasum -a 256 -c SHA256SUMS
+```
+
+Windows PowerShell 可以使用 `Get-FileHash -Algorithm SHA256 <文件路径>`，并与 `SHA256SUMS` 中对应条目比较。
+
+## 从源码构建
+
+开发环境需要 Go 1.24 或更高版本。进入 skill 目录后运行：
+
+```bash
+cd skills/vk-gpt-image2
+go build ./cmd/vk-gpt-image2
+go test ./...
+```
+
+跨平台构建时设置 `CGO_ENABLED=0`、`GOOS` 和 `GOARCH`。完整示例见 [CLI 参考中的构建说明](skills/vk-gpt-image2/references/cli.md#build-from-source)。
+
+项目测试覆盖配置验证、请求构造、图片编辑流程、蒙版工具、重试策略，以及四个平台二进制的目标架构、构建信息和 macOS ARM64 签名。
+
+## 项目结构
+
+```text
+skills/vk-gpt-image2/
+├── SKILL.md                 # Agent 工作流和尺寸规则
+├── agents/openai.yaml       # OpenAI Agent 展示信息
+├── bin/                     # 四个平台二进制与 SHA256SUMS
+├── cmd/vk-gpt-image2/       # Go CLI 源码和测试
+└── references/              # CLI、蒙版和故障排查文档
+```
+
+核心入口是 [`SKILL.md`](skills/vk-gpt-image2/SKILL.md)。
