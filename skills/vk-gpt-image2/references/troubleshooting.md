@@ -1,0 +1,65 @@
+# GPT Image 2 Troubleshooting
+
+## Self Test
+
+Run offline checks:
+
+```bash
+"$EXE" --self-test
+```
+
+Checks include the standalone runtime target, the user-level `.env`, API key, configured host/endpoints, clipboard backend, output directory write access, embedded mask painter, and executable path. No Python, Node.js, Go, npm package, or third-party dynamic library is needed at runtime.
+
+## API Configuration
+
+Create the user-level `.env` at `%USERPROFILE%/.vk-gpt-image2-skills/.env` on Windows or `$HOME/.vk-gpt-image2-skills/.env` on macOS:
+
+```dotenv
+API_HOST=https://api.openai.com/v1
+API_KEY=your_api_key
+```
+
+The exact user-level path is the only runtime configuration source. Both `API_HOST` and `API_KEY` must be non-empty. The executable does not use API settings from system environment variables, repository-local `.env` files, CLI overrides, legacy setting names, `.env.example`, or built-in defaults.
+
+`API_HOST` may include or omit `/v1`. The executable removes trailing slashes and appends `/v1` automatically when needed. A successful `configure` call saves the normalized address including `/v1`.
+
+If the user-level `.env` is missing, the executable stops before any image request and tells the user to provide `API_HOST` and `API_KEY` to the AI assistant. The assistant must send those values as JSON to `"$EXE" configure` through standard input. The command performs a no-image validation request to `<normalized API_HOST>/models/gpt-image-2`; only a successful authenticated response confirming `gpt-image-2` permits creation or replacement of the user-level `.env`. Invalid credentials, unavailable hosts/models, and malformed input never create a missing file or change an existing one.
+
+## Retry Behavior
+
+Each request uses a 600-second (10-minute) timeout by default. Override it with `--timeout SECONDS` when needed.
+
+The script retries:
+
+- network errors
+- timeouts
+- HTTP `408`, `429`, and `5xx`
+- one empty `data` response
+
+It does not retry:
+
+- `401`
+- `403`
+- `insufficient_quota`
+- `content_policy_violation`
+
+Failed attempt responses are saved next to the normal response JSON with `.attemptN`.
+
+## Clipboard Backends
+
+- Windows / WSL: `powershell.exe`
+- Linux Wayland: `wl-paste`
+- Linux X11: `xclip`
+
+If no backend is available, use `--image PATH` instead.
+
+## Manual Mask Painter
+
+`--mask-draw` starts a localhost server and opens the system browser. If it fails:
+
+- confirm a graphical desktop and default browser are available
+- open the localhost URL printed by the executable manually if the browser does not launch
+- confirm local firewall policy allows a loopback-only server
+- if no GUI is available, create a mask file manually and pass it with `--mask PATH`
+
+On macOS, if the file is not executable after checkout, run `chmod +x <executable>`. If Gatekeeper quarantines a downloaded artifact, use Finder's Open action for the first launch.

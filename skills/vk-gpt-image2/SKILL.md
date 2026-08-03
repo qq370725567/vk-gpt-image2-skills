@@ -1,0 +1,124 @@
+---
+name: vk-gpt-image2
+description: Generate and edit images with OpenAI's gpt-image-2 Image API. Use when the user asks Codex to create, test, or save an image from a text description, make wallpaper or illustration assets, perform image-to-image generation from reference images or clipboard images, use masks/inpainting, verify OpenAI image generation, or troubleshoot image-generation responses such as empty data, b64_json, URL output, quota errors, or content policy errors.
+---
+
+# GPT Image 2
+
+Use the OpenAI Image API endpoints configured only in the user-level `.env` file:
+
+```text
+POST https://api.openai.com/v1/images/generations
+POST https://api.openai.com/v1/images/edits
+```
+
+Recommended environment:
+
+- Provider: OpenAI, https://api.openai.com/
+- Model: `gpt-image-2`
+- Runtime: standalone Go executable; no Python, Node.js, Go installation, package manager, or third-party runtime library required
+- Required config: Windows `%USERPROFILE%/.vk-gpt-image2-skills/.env`; macOS `$HOME/.vk-gpt-image2-skills/.env`
+- API host setting: `API_HOST`
+- API key setting: `API_KEY`
+- Official API note: `gpt-image-2` supports image generation and editing, including supported 4K sizes. Check the official OpenAI documentation for current pricing and model limits.
+
+Configure the user-level `.vk-gpt-image2-skills/.env` before making image API calls:
+
+```dotenv
+API_HOST=https://api.openai.com/v1
+API_KEY=your_api_key
+```
+
+This user-level file is the only runtime configuration source for `API_HOST` and `API_KEY`. Do not read these settings from system environment variables, a repository-local `.env`, command-line options, legacy variable names, or built-in defaults. `.env.example` is only a template and is never a runtime configuration source.
+
+Accept `API_HOST` either with or without the `/v1` version path. Remove trailing slashes and append `/v1` automatically when the normalized path does not already end in `/v1`. Use the normalized address for validation and image requests. When `configure` writes `.env`, save the normalized address including `/v1`.
+
+If this exact user-level `.env` file is missing, stop the image request and tell the user that configuration is required. Ask the user to provide both `API_HOST` and `API_KEY` directly to the AI assistant. Never create a placeholder `.env`, never write untested credentials, and never expose the key in output. After receiving both values, pass one JSON object with the exact keys `API_HOST` and `API_KEY` to the selected executable's `configure` subcommand through standard input; it validates the credentials and writes the user-level `.env` automatically. Do not pass credentials as command-line arguments or system environment variables. The subcommand normalizes `API_HOST`, then validates `GET <normalized API_HOST>/models/gpt-image-2`; it creates or replaces the user-level `.env` only when the response authenticates successfully and confirms model `gpt-image-2`. If validation fails, report the sanitized error, keep any existing `.env` unchanged, and ask the user to check the values.
+
+Select the bundled executable for the current system:
+
+- Windows x64: `bin/vk-gpt-image2-windows-amd64.exe`
+- Windows ARM64: `bin/vk-gpt-image2-windows-arm64.exe`
+- macOS Intel: `bin/vk-gpt-image2-macos-amd64`
+- macOS Apple Silicon: `bin/vk-gpt-image2-macos-arm64`
+
+On macOS, run `chmod +x <executable>` once only if the checkout did not preserve executable permissions. Use the selected executable for all calls. It handles text-to-image, image-to-image, clipboard images, input preprocessing, mask normalization/generation, browser-based manual mask drawing, mask overlay previews, conservative retry, response saving, multi-image output, target resizing, and `summary.json` indexing.
+
+## Workflow
+
+1. Check the exact user-level `.env`. If it is missing, complete the validated configuration flow above before continuing.
+2. Convert the user's request to a concise English prompt. Include practical constraints such as `no text` and `no watermark`.
+3. Use text-to-image when there is no usable local or clipboard image.
+4. Use image-to-image when the user provides `--image`, asks to use a reference image, or asks for image-to-image.
+5. Use `--clipboard-image` when the user copied an image to the OS clipboard.
+6. Use mask editing only for localized edits/inpainting; otherwise omit mask parameters. Use `--mask-draw` when the user needs to manually paint or circle the edit area.
+7. Prefer `response_format=b64_json` for deterministic local PNG saving.
+8. Allow the default 600-second (10-minute) request timeout for single-image generation and editing. Use `--timeout` only when a different limit is needed.
+9. Show final local image paths and summary paths.
+
+Configuration bootstrap JSON sent through standard input:
+
+```json
+{"API_HOST":"https://api.openai.com","API_KEY":"user_supplied_key"}
+```
+
+Run `"$EXE" configure` with that JSON as standard input. Treat the successful JSON response as confirmation that `.env` was created; do not continue to image generation after a nonzero exit.
+
+## Common Commands
+
+Text-to-image:
+
+```bash
+EXE="<skill-directory>/bin/<platform-executable>"
+"$EXE" \
+  --prompt "A cinematic 16:9 desktop wallpaper of golden lightning over green hills at sunset, no text, no watermark." \
+  --size 1792x1024
+```
+
+Image-to-image:
+
+```bash
+EXE="<skill-directory>/bin/<platform-executable>"
+"$EXE" \
+  --image "/absolute/path/to/reference.png" \
+  --prompt "Create a new photorealistic 16:9 wallpaper inspired by this reference image, no text, no watermark." \
+  --size 1792x1024
+```
+
+Masked edit:
+
+```bash
+EXE="<skill-directory>/bin/<platform-executable>"
+"$EXE" \
+  --image "/absolute/path/to/source.png" \
+  --mask-auto rect \
+  --mask-rect 120,80,640,360 \
+  --prompt "Replace only the masked area while preserving the rest of the image. No text, no watermark." \
+  --size 1792x1024
+```
+
+Manual masked edit:
+
+```bash
+EXE="<skill-directory>/bin/<platform-executable>"
+"$EXE" \
+  --image "/absolute/path/to/source.png" \
+  --mask-draw \
+  --prompt "Replace only the painted area while preserving the rest of the image. No text, no watermark." \
+  --size 1792x1024
+```
+
+Self-test:
+
+```bash
+EXE="<skill-directory>/bin/<platform-executable>"
+"$EXE" --self-test
+```
+
+## References
+
+- Full CLI parameters: `references/cli.md`
+- Mask semantics and examples: `references/mask.md`
+- Self-test, retry, and troubleshooting: `references/troubleshooting.md`
+
+Load the relevant reference file only when the user needs those details.

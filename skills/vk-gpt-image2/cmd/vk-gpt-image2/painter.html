@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GPT Image 2 Mask Painter</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171717;color:#f5f5f5;font:14px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;background:#242424;border-bottom:1px solid #444}
+button,select,input{font:inherit}button{height:34px;padding:0 12px;border:1px solid #666;background:#333;color:#fff;border-radius:4px;cursor:pointer}button:hover{background:#444}button.primary{background:#1976d2;border-color:#1976d2}.spacer{flex:1}
+main{padding:12px;overflow:auto}.stage{position:relative;width:{{.DisplayWidth}}px;height:{{.DisplayHeight}}px;box-shadow:0 0 0 1px #555;background:#111}
+canvas{position:absolute;inset:0;width:{{.DisplayWidth}}px;height:{{.DisplayHeight}}px;touch-action:none}.hint{color:#bbb}
+</style>
+</head>
+<body>
+<header>
+<select id="mode"><option value="brush">Brush</option><option value="rect">Rectangle</option><option value="circle">Circle</option><option value="erase">Eraser</option></select>
+<label>Brush <input id="size" type="range" min="4" max="240" value="{{.BrushSize}}"></label>
+<button id="clear">Clear</button><span class="hint">Paint red areas to edit. Right-drag erases.</span><span class="spacer"></span>
+<button id="cancel">Cancel</button><button id="save" class="primary">Save</button>
+</header>
+<main><div class="stage"><canvas id="base" width="{{.Width}}" height="{{.Height}}"></canvas><canvas id="paint" width="{{.Width}}" height="{{.Height}}"></canvas></div></main>
+<script>
+const width={{.Width}},height={{.Height}};
+const base=document.querySelector('#base'),paint=document.querySelector('#paint'),bctx=base.getContext('2d'),ctx=paint.getContext('2d',{willReadFrequently:true}),mode=document.querySelector('#mode'),size=document.querySelector('#size');
+let active=false,start=null,last=null,snapshot=null,erase=false;
+const image=new Image();image.onload=()=>bctx.drawImage(image,0,0,width,height);image.src='/image';
+function point(event){const r=paint.getBoundingClientRect();return{x:Math.max(0,Math.min(width-1,(event.clientX-r.left)*width/r.width)),y:Math.max(0,Math.min(height-1,(event.clientY-r.top)*height/r.height))}}
+function style(isErase){ctx.globalCompositeOperation=isErase?'destination-out':'source-over';ctx.strokeStyle='rgba(255,0,0,.58)';ctx.fillStyle='rgba(255,0,0,.58)';ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=Number(size.value)}
+function dot(p,isErase){style(isErase);ctx.beginPath();ctx.arc(p.x,p.y,Number(size.value)/2,0,Math.PI*2);ctx.fill()}
+function line(a,b,isErase){style(isErase);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();dot(b,isErase)}
+paint.addEventListener('contextmenu',event=>event.preventDefault());
+paint.addEventListener('pointerdown',event=>{active=true;paint.setPointerCapture(event.pointerId);start=last=point(event);erase=event.button===2||mode.value==='erase';snapshot=ctx.getImageData(0,0,width,height);if(mode.value==='brush'||erase)dot(start,erase)});
+paint.addEventListener('pointermove',event=>{if(!active)return;const p=point(event);if(mode.value==='brush'||erase){line(last,p,erase);last=p;return}ctx.putImageData(snapshot,0,0);style(false);const x=Math.min(start.x,p.x),y=Math.min(start.y,p.y),w=Math.abs(p.x-start.x),h=Math.abs(p.y-start.y);ctx.beginPath();if(mode.value==='rect')ctx.rect(x,y,w,h);else ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2);ctx.fill()});
+paint.addEventListener('pointerup',()=>{active=false;start=last=snapshot=null});
+document.querySelector('#clear').onclick=()=>ctx.clearRect(0,0,width,height);
+document.querySelector('#cancel').onclick=async()=>{await fetch('/cancel',{method:'POST'});document.body.innerHTML='<main>Cancelled. You can close this tab.</main>'};
+document.querySelector('#save').onclick=async()=>{const edit=ctx.getImageData(0,0,width,height),out=document.createElement('canvas');out.width=width;out.height=height;const o=out.getContext('2d'),data=o.createImageData(width,height);for(let i=0;i<data.data.length;i+=4){data.data[i]=255;data.data[i+1]=255;data.data[i+2]=255;data.data[i+3]=255-edit.data[i+3]}o.putImageData(data,0,0);const response=await fetch('/save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({png:out.toDataURL('image/png')})});if(!response.ok){alert(await response.text());return}document.body.innerHTML='<main>Mask saved. You can close this tab.</main>'};
+</script>
+</body>
+</html>

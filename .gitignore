@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Vim
+*.swp
+
+# Dependencies
+node_modules/
+
+# Build output
+unpackage/
+
+# Tool caches
+.vite/
+.eslintcache
+
+# Editor settings
+.vscode/
+.hbuilderx/
+
+# AI agents
+**/rules/env.md
+**/skills/vk-read-doc/.last-update
+**/skills/vk-read-doc/doc-index.md
+**/settings.local.json.env

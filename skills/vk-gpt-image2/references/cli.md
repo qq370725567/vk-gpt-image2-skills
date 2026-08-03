@@ -1,0 +1,94 @@
+# GPT Image 2 CLI Reference
+
+Run:
+
+```bash
+EXE="<skill-directory>/bin/<platform-executable>"
+"$EXE" [options]
+```
+
+Choose `<platform-executable>` from `vk-gpt-image2-windows-amd64.exe`, `vk-gpt-image2-windows-arm64.exe`, `vk-gpt-image2-macos-amd64`, or `vk-gpt-image2-macos-arm64`. The executable is self-contained and requires no installed language runtime or third-party library.
+
+## Build From Source
+
+Run these PowerShell commands from the skill directory. Go requires `GOOS=darwin` for macOS, while `-o` writes the final user-facing filename directly with `macos`; no rename step is needed.
+
+```powershell
+$env:CGO_ENABLED = "0"
+$env:GOOS = "darwin"
+$env:GOARCH = "amd64"
+go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o "bin/vk-gpt-image2-macos-amd64" ./cmd/vk-gpt-image2
+
+$env:GOARCH = "arm64"
+go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o "bin/vk-gpt-image2-macos-arm64" ./cmd/vk-gpt-image2
+```
+
+## Core Inputs
+
+- `--prompt TEXT`: prompt text. Mutually exclusive with `--prompt-file`.
+- `--prompt-file PATH`: UTF-8 prompt file.
+- `--model MODEL`: default `gpt-image-2`.
+- `--size WIDTHxHEIGHT`: API request size. Default `1792x1024`.
+- `--n N`: number of variants. Default `1`.
+- `--response-format b64_json|url`: default `b64_json`.
+- `--timeout SECONDS`: request timeout. Default `600` seconds (10 minutes).
+
+## API Configuration
+
+The executable loads exactly the user-level configuration file: `%USERPROFILE%/.vk-gpt-image2-skills/.env` on Windows and `$HOME/.vk-gpt-image2-skills/.env` on macOS:
+
+```dotenv
+API_HOST=https://api.openai.com/v1
+API_KEY=your_api_key
+```
+
+This exact user-level file and both fixed settings are required. It is the only runtime source for the API host and key: system environment variables used as API settings, repository-local `.env` files, command-line overrides, legacy setting names, `.env.example`, and built-in defaults are not used. `API_HOST` may include or omit `/v1`; the executable removes trailing slashes and appends `/v1` when needed before adding `/images/generations` or `/images/edits`.
+
+When the user-level `.env` is missing or needs replacement, provide `API_HOST` and `API_KEY` to the AI assistant. The assistant passes them as one JSON object to `"$EXE" configure` through standard input. This subcommand accepts no credential arguments, normalizes `API_HOST`, validates `GET <normalized API_HOST>/models/gpt-image-2`, and creates or replaces the user-level `.env` only after successful authentication and model confirmation. The saved host includes `/v1`. Failed validation never creates a missing file or changes an existing one.
+
+## Image-To-Image
+
+- `--image PATH`: input/reference image. Repeat for multiple images.
+- `--clipboard-image`: save OS clipboard image to a temporary PNG and use it as `--image`.
+- `--clipboard-dir PATH`: directory for clipboard snapshots. Default `OUTPUT_DIR/clipboard-inputs`.
+
+## Mask Editing
+
+- `--mask PATH`: user-provided mask image.
+- `--mask-draw`: open a manual painter to brush, rectangle, or circle the edit area.
+- `--mask-auto full|center|border|rect|circle|alpha`: generate a mask.
+- `--mask-rect X,Y,W,H`: rectangle for `--mask-auto rect`.
+- `--mask-circle X,Y,R`: circle for `--mask-auto circle`.
+- `--mask-invert`: invert edit/preserve areas.
+- `--mask-feather PX`: blur mask edge by this many pixels.
+- `--no-mask-overlay`: do not create overlay preview.
+
+Manual painter standalone usage:
+
+```bash
+SKILL_DIR="<skill-directory>"
+"$EXE" mask-painter \
+  --image /absolute/source.png \
+  --output /absolute/mask.png
+```
+
+## Preprocessing
+
+Preprocessing is enabled by default for input images.
+
+- `--no-preprocess`: upload original input image files.
+- `--max-input-side N`: default `2048`.
+- `--max-input-megapixels N`: default `8`.
+- `--jpeg-quality N`: default `92`.
+
+Processed copies are saved under `OUTPUT_DIR/processed-inputs/`.
+
+## Output
+
+- `--output-dir PATH`: default `./gpt-image2-output`.
+- `--basename NAME`: default `image2`.
+- `--target-size WIDTHxHEIGHT`: crop/resize each result after generation.
+- `--dry-run`: validate and print request details without calling the API.
+- `--self-test`: run offline environment checks and exit.
+
+Each run writes a `BASENAME_TIMESTAMP.summary.json` result index unless it exits before request setup.
