@@ -1,15 +1,22 @@
-# vk-gpt-image2-skills
+<p align="center"><img src="./data/images/banner.svg" alt="vk-gpt-image2-skills：面向 AI Agent 的 GPT Image 2 图片生成与编辑 Skill" width="800" /></p>
 
-面向 AI Agent 的 `gpt-image-2` 图片生成与编辑 skill，内置独立 Go CLI 和 Windows、macOS 四个平台二进制。它不绑定特定 Agent 产品：任何能够读取 `SKILL.md` 并调用本地命令的 Agent 都可以使用，也可以绕过 Agent 直接运行 CLI。
+<h3 align="center">面向任意 AI Agent 的 GPT Image 2 图片生成与编辑 Skill</h3>
 
-安装后，可以直接用自然语言让 Agent 完成文生图、参考图生成、局部重绘、剪贴板取图、结果保存和故障诊断。
+<p align="center">
+  <a href="https://github.com/qq370725567/vk-gpt-image2-skills"><img src="https://img.shields.io/github/stars/qq370725567/vk-gpt-image2-skills?style=flat-square&color=0969da" alt="Stars"></a>
+  <a href="https://github.com/qq370725567/vk-gpt-image2-skills/forks"><img src="https://img.shields.io/github/forks/qq370725567/vk-gpt-image2-skills?style=flat-square&color=2da44e" alt="Forks"></a>
+  <a href="./skills/vk-gpt-image2/SKILL.md"><img src="https://img.shields.io/badge/Model-gpt--image--2-0e7490?style=flat-square" alt="Model: gpt-image-2"></a>
+  <a href="./skills/vk-gpt-image2/bin"><img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS-7c3aed?style=flat-square" alt="Platforms: Windows and macOS"></a>
+  <a href="./skills/vk-gpt-image2/cmd/vk-gpt-image2"><img src="https://img.shields.io/badge/Runtime-Standalone%20Go%20CLI-f59e0b?style=flat-square" alt="Runtime: standalone Go CLI"></a>
+</p>
 
-项目默认调用 OpenAI 格式的 Image API：
+<p align="center">
+  <strong>简体中文</strong> | <a href="./README.en.md">English</a>
+</p>
 
-```text
-POST /v1/images/generations
-POST /v1/images/edits
-```
+> 持续更新图片生成、参考图编辑与局部重绘工作流。欢迎 Star。
+
+内置独立 Go CLI 和 Windows、macOS 四个平台二进制。它不绑定特定 Agent 产品：任何能够读取 `SKILL.md` 并调用本地命令的 Agent 都可以使用，也可以绕过 Agent 直接运行 CLI。
 
 ## 功能
 
@@ -42,6 +49,27 @@ chmod +x skills/vk-gpt-image2/bin/vk-gpt-image2-macos-*
 
 ## 安装到 Agent
 
+
+### 通过 AI 自动安装（推荐）
+
+发送以下提示，AI 会自动安装此技能
+
+```
+帮我安装 vk-gpt-image2 这个 skills，git仓库地址：https://github.com/qq370725567/vk-gpt-image2-skills.git
+并配置我的图片服务，API_HOST 是 （这里改成你的 API 地址），API_KEY （这里改成你的 API Key）
+安装成功后，必须提醒用户重新启动对应的 AI Agent
+```
+
+替换成你的配置后完整安装提示词如下
+
+```
+帮我安装 vk-gpt-image2 这个 skills，git仓库地址：https://github.com/qq370725567/vk-gpt-image2-skills.git
+并配置我的图片服务，API_HOST 是 https://api.domain.com，API_KEY sk-xxxxxxxxxxxxxxxxxxxxx
+安装成功后，必须提醒用户重新启动对应的 AI Agent
+```
+
+### 手动安装
+
 克隆仓库：
 
 ```bash
@@ -51,7 +79,7 @@ cd vk-gpt-image2-skills
 
 将完整的 [`skills/vk-gpt-image2`](skills/vk-gpt-image2) 目录复制到所用 Agent 的 skills 目录，并让 Agent 加载其中的 `SKILL.md`。不同 Agent 的 skill 发现路径和调用语法可能不同，请以对应产品的说明为准；运行时需要允许 Agent 调用当前平台的随附二进制。
 
-### Codex 安装示例
+#### Codex 安装示例
 
 Codex 的默认安装目录为：
 

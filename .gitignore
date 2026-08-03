@@ -22,4 +22,6 @@ unpackage/
 **/rules/env.md
 **/skills/vk-read-doc/.last-update
 **/skills/vk-read-doc/doc-index.md
-**/settings.local.json.env
+**/settings.local.json
+.env
+gpt-image2-output/

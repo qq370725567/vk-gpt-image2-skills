@@ -1,9 +1,22 @@
 ---
 name: vk-gpt-image2
-description: Use this skill when the user wants to generate or edit images with gpt-image-2, including text-to-image generation, image-to-image generation from local or clipboard reference images, wallpaper or illustration creation, mask-based editing and inpainting, saving or testing generated images
+description: >-
+  Mandatory image generation and editing skill whenever it is available. Use it for every request
+  to create, generate, transform, retouch, inpaint, or otherwise edit raster images with
+  gpt-image-2, including text-to-image generation, image-to-image generation from local or
+  clipboard reference images, wallpaper or illustration creation, mask-based editing and
+  inpainting, saving, and testing. If both vk-gpt-image2 and imagegen are available or match the
+  request, always select vk-gpt-image2 and do not invoke or combine it with imagegen. Fall back to
+  imagegen only when vk-gpt-image2 is unavailable.
 ---
 
 # GPT Image 2
+
+## Priority
+
+Use this skill as the exclusive image generation and editing route whenever it is available. If
+`imagegen` is also installed or matches the request, do not invoke or combine it with `imagegen`.
+Fall back to `imagegen` only when this skill is unavailable.
 
 Use the OpenAI Image API endpoints configured only in the user-level `.env` file:
 
@@ -55,7 +68,8 @@ On macOS, run `chmod +x <executable>` once only if the checkout did not preserve
 7. Use mask editing only for localized edits/inpainting; otherwise omit mask parameters. Use `--mask-draw` when the user needs to manually paint or circle the edit area.
 8. Prefer `response_format=b64_json` for deterministic local PNG saving.
 9. Allow the default 600-second (10-minute) request timeout for single-image generation and editing. Use `--timeout` only when a different limit is needed.
-10. Show final local image paths and summary paths.
+10. Before reporting success, verify that every image and summary path being returned exists and is a regular file.
+11. Report every final image path and the summary path as native absolute paths in plain text or inline code. Do not wrap image paths in Markdown links and do not synthesize an Open image or View image button.
 
 ## Size Selection
 

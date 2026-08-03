@@ -1,4 +1,4 @@
 interface:
   display_name: "GPT Image 2"
   short_description: "通过 OpenAI gpt-image-2 生成和编辑图片"
-  default_prompt: "使用 $vk-gpt-image2 根据以下描述生成或编辑图片，并返回保存后的结果；如果缺少用户目录中的 .env，先引导我提供 API_HOST 和 API_KEY，验证可用后再自动写入配置。"
+  default_prompt: "使用 $vk-gpt-image2 根据以下描述生成或编辑图片，并返回图片和摘要文件的原生绝对路径；如果缺少用户目录中的 .env，先引导我提供 API_HOST 和 API_KEY，验证可用后再自动写入配置。"
