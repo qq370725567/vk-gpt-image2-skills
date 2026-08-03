@@ -75,6 +75,7 @@ type options struct {
 	TargetSize         *dimensions
 	Count              int
 	ResponseFormat     string
+	ReportFormat       string
 	OutputDir          string
 	Basename           string
 	Timeout            time.Duration
@@ -107,6 +108,7 @@ func newFlagSet(output io.Writer, values *options) *flag.FlagSet {
 	set.StringVar(&values.TargetSizeRaw, "target-size", "", "post-process to WIDTHxHEIGHT")
 	set.IntVar(&values.Count, "n", 1, "number of variants")
 	set.StringVar(&values.ResponseFormat, "response-format", "b64_json", "b64_json|url")
+	set.StringVar(&values.ReportFormat, "report-format", "text", "text|json")
 	set.StringVar(&values.OutputDir, "output-dir", "", "output root directory; default OUTPUT_DIR or the .env directory")
 	set.StringVar(&values.Basename, "basename", "image2", "output basename")
 	timeoutSeconds := defaultRequestTimeoutSeconds
@@ -306,6 +308,9 @@ func validateOptions(values options) error {
 	}
 	if values.ResponseFormat != "b64_json" && values.ResponseFormat != "url" {
 		return fmt.Errorf("--response-format must be b64_json or url")
+	}
+	if values.ReportFormat != "text" && values.ReportFormat != "json" {
+		return fmt.Errorf("--report-format must be text or json")
 	}
 	validMaskModes := map[string]bool{"": true, "full": true, "center": true, "border": true, "rect": true, "circle": true, "alpha": true}
 	if !validMaskModes[values.MaskAuto] {

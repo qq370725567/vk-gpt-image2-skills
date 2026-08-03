@@ -29,6 +29,7 @@
 - 支持配置图片根目录，并按本地日期自动使用年/月/日子目录
 - 生成报告内展示本地绝对路径，报告下方提供图片预览链接及预览无效时复制路径打开的提示，不附加或行内嵌入图片
 - 最终回复包含固定字段的纯文本生成报告，展示模式、尺寸、耗时和文件信息
+- CLI 可一次返回经过文件核验的 JSON 报告，Agent 无需独立预检或生成后元数据命令
 - 在 Codex 中首次等待 60 秒、之后每 20 秒等待一次，兼顾响应速度和长任务滚动稳定性
 - 支持多图输出、输出后裁剪缩放和可恢复错误重试
 - 严格验证 `API_HOST`、`API_KEY` 和 `gpt-image-2` 模型可用性
@@ -172,6 +173,8 @@ OUTPUT_DIR=图片保存根目录（可留空）
 
 Agent 会根据 `SKILL.md` 选择当前平台的二进制、整理英文图片提示词并调用 API。生成完成后，本地绝对路径会写入生成报告；报告下方仅保留普通的可点击文本预览链接，不再单独显示路径，也不会使用附件式图片块或 Markdown 图片语法将成品行内嵌入。
 
+正常生成会直接执行一次 CLI 调用，并使用 `--report-format json` 返回已核验的路径、尺寸、格式、MIME、文件大小和保存时间。不需要先检查 `.env`、可执行文件或输出目录，也不需要在生成后再次读取图片元数据；CLI 会统一校验并在失败时返回明确错误。
+
 成功生成或编辑后，最终回复首先输出以下固定字段报告，并保留分组空行：
 
 ```text
@@ -283,6 +286,7 @@ EXE="./skills/vk-gpt-image2/bin/vk-gpt-image2-macos-arm64"
 | `--size WIDTHxHEIGHT` | API 请求尺寸 | `1254x1254` |
 | `--n N` | 生成数量 | `1` |
 | `--response-format` | `b64_json` 或 `url` | `b64_json` |
+| `--report-format` | 成功结果使用 `text` 或 `json` | `text` |
 | `--timeout SECONDS` | 单次请求超时 | `600` |
 | `--output-dir PATH` | 覆盖输出根目录，仍追加日期目录 | `OUTPUT_DIR` 或 `.env` 所在目录 |
 | `--target-size WIDTHxHEIGHT` | 生成后裁剪缩放 | 无 |
@@ -306,7 +310,7 @@ EXE="./skills/vk-gpt-image2/bin/vk-gpt-image2-macos-arm64"
 - `*.png`：生成或编辑后的图片。
 - `generated-masks/`、`drawn-masks/`、`mask-overlays/`：蒙版及编辑区域预览。
 - 输入图片仍会按需自动旋转、缩放并转码，但处理副本位于系统临时目录，命令结束后自动删除，不会在日期输出目录中创建 `processed-inputs/`。
-- API 原始响应和运行摘要只在内存中使用，不会保存为 JSON 文件。
+- API 原始响应和运行摘要只在内存中使用，不会保存为 JSON 文件；`--report-format json` 仅将最终报告写到标准输出。
 
 ## 重试与错误处理
 
@@ -336,7 +340,7 @@ go test ./...
 
 跨平台构建时设置 `CGO_ENABLED=0`、`GOOS` 和 `GOARCH`。完整示例见 [CLI 参考中的构建说明](skills/vk-gpt-image2/references/cli.md#build-from-source)。
 
-项目测试覆盖配置验证、请求构造、图片编辑流程、蒙版工具、重试策略，以及四个平台二进制的目标架构、构建信息和 macOS ARM64 签名。
+项目测试覆盖配置验证、请求构造、文本与 JSON 报告、多图元数据、图片编辑流程、蒙版工具、重试策略，以及四个平台二进制的目标架构、构建信息和 macOS ARM64 签名。
 
 ## 项目结构
 

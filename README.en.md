@@ -29,6 +29,7 @@ Includes a standalone Go CLI and binaries for four Windows and macOS platforms. 
 - Configure an image output root and automatically partition runs by local year, month, and day
 - Show local absolute paths in the generation report, followed by clickable image preview links and a fallback notice, without attaching or rendering images inline
 - Include a fixed-field plain-text generation report with mode, dimensions, elapsed time, and file details
+- Let the CLI return one verified JSON report so agents need no separate preflight or post-generation metadata command
 - In Codex, wait 60 seconds initially and then every 20 seconds to balance responsiveness with long-task scroll stability
 - Support multiple image outputs, post-generation crop and resize, and retries for recoverable errors
 - Strictly validate `API_HOST`, `API_KEY`, and `gpt-image-2` model availability
@@ -171,6 +172,8 @@ Use the vk-gpt-image2 skill to open the hand-drawn mask tool. I want to mark the
 
 The agent selects the correct platform binary according to `SKILL.md`, converts the request into an English image prompt, and calls the API. After generation, it writes each local absolute path in the generation report. Below the report, it shows ordinary clickable text preview links without displaying the paths again, followed by a reminder to copy the file path into File Explorer if the preview button has no effect. It does not use attachment-style image blocks or Markdown image syntax to render the result inline.
 
+Normal generation uses one direct CLI call with `--report-format json`. The result includes verified paths, dimensions, formats, MIME types, byte sizes, and saved times. No separate `.env`, executable, or output-directory preflight is needed, and the agent does not read image metadata again after generation; the CLI performs those checks and reports failures directly.
+
 After a successful generation or edit, the final response begins with this fixed-field report and preserves the group spacing:
 
 ```text
@@ -282,6 +285,7 @@ Common options:
 | `--size WIDTHxHEIGHT` | API request size | `1254x1254` |
 | `--n N` | Number of images to generate | `1` |
 | `--response-format` | `b64_json` or `url` | `b64_json` |
+| `--report-format` | Successful result as `text` or `json` | `text` |
 | `--timeout SECONDS` | Per-request timeout | `600` |
 | `--output-dir PATH` | Override the output root; date directories are still appended | `OUTPUT_DIR` or the `.env` directory |
 | `--target-size WIDTHxHEIGHT` | Crop and resize after generation | None |
@@ -305,7 +309,7 @@ The default output root comes from `OUTPUT_DIR`; when it is not configured, the 
 - `*.png`: The generated or edited images.
 - `generated-masks/`, `drawn-masks/`, and `mask-overlays/`: Masks and edit-region previews.
 - Input images are still auto-oriented, resized, and transcoded as needed, but processed copies live in the system temporary directory and are deleted when the command finishes. The CLI does not create `processed-inputs/` in the dated output directory.
-- Raw API responses and run summaries remain in memory and are not saved as JSON files.
+- Raw API responses and run summaries remain in memory and are not saved as JSON files; `--report-format json` writes only the final report to standard output.
 
 ## Retries and Error Handling
 
@@ -335,7 +339,7 @@ go test ./...
 
 For cross-platform builds, set `CGO_ENABLED=0`, `GOOS`, and `GOARCH`. See the [build instructions in the CLI reference](skills/vk-gpt-image2/references/cli.md#build-from-source) for complete examples.
 
-The project test suite covers configuration validation, request construction, image-editing workflows, mask tools, retry policies, and the target architecture, build metadata, and macOS ARM64 signatures of all four platform binaries.
+The project test suite covers configuration validation, request construction, text and JSON reports, multi-image metadata, image-editing workflows, mask tools, retry policies, and the target architecture, build metadata, and macOS ARM64 signatures of all four platform binaries.
 
 ## Project Structure
 

@@ -376,6 +376,60 @@ func TestRequestTimeoutDefaultsToTenMinutes(t *testing.T) {
 	}
 }
 
+func TestReportFormatOption(t *testing.T) {
+	values, err := parseOptions([]string{"--prompt", "default report"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values.ReportFormat != "text" {
+		t.Fatalf("default report format = %q, want text", values.ReportFormat)
+	}
+	values, err = parseOptions([]string{"--prompt", "JSON report", "--report-format", "json"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values.ReportFormat != "json" {
+		t.Fatalf("explicit report format = %q, want json", values.ReportFormat)
+	}
+	if _, err := parseOptions([]string{"--prompt", "bad report", "--report-format", "yaml"}, io.Discard); err == nil {
+		t.Fatal("unsupported report format was accepted")
+	}
+}
+
+func TestOutputInspectionAndReportFormats(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "result.png")
+	payload := writeTestPNG(t, path, 17, 13)
+	output, err := inspectOutput(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output.FileName != "result.png" || output.Width != 17 || output.Height != 13 || output.Format != "PNG" || output.MIMEType != "image/png" || output.Bytes != int64(len(payload)) || output.SavedAt == "" {
+		t.Fatalf("unexpected output metadata: %#v", output)
+	}
+	report := generationReport{
+		Status: "success", Mode: "text-to-image", Model: "gpt-image-2", RequestSize: "1254x1254",
+		ElapsedMS: 1234, Attempts: 2, Outputs: []outputReport{output},
+	}
+	var jsonOutput bytes.Buffer
+	if err := writeGenerationReport(&jsonOutput, "json", report); err != nil {
+		t.Fatal(err)
+	}
+	var decoded generationReport
+	if err := json.Unmarshal(jsonOutput.Bytes(), &decoded); err != nil {
+		t.Fatalf("JSON report is invalid: %v; output=%s", err, jsonOutput.String())
+	}
+	if decoded.Attempts != 2 || len(decoded.Outputs) != 1 || decoded.Outputs[0].Path != output.Path {
+		t.Fatalf("JSON report lost data: %#v", decoded)
+	}
+	var textOutput bytes.Buffer
+	if err := writeGenerationReport(&textOutput, "text", report); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(textOutput.String(), "Image 1 saved to: "+output.Path) {
+		t.Fatalf("text report lost compatibility path: %s", textOutput.String())
+	}
+}
+
 func TestDatedOutputDirUsesConfiguredRootAndCommandOverride(t *testing.T) {
 	configuredRoot := filepath.Join(t.TempDir(), "configured")
 	commandRoot := filepath.Join(t.TempDir(), "command")
@@ -548,7 +602,7 @@ func TestRetryPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 2 || result.Status != 200 {
+	if calls != 2 || result.Status != 200 || result.Attempts != 2 {
 		t.Fatalf("empty response was not retried: calls=%d result=%#v", calls, result)
 	}
 	deniedCalls := 0
@@ -556,7 +610,7 @@ func TestRetryPolicy(t *testing.T) {
 		deniedCalls++
 		return 401, map[string]any{"error": map[string]any{"code": "invalid_api_key"}}, nil
 	}, func(time.Duration) {})
-	if err != nil || deniedCalls != 1 || denied.Status != 401 {
+	if err != nil || deniedCalls != 1 || denied.Status != 401 || denied.Attempts != 1 {
 		t.Fatalf("401 retry policy failed: calls=%d result=%#v err=%v", deniedCalls, denied, err)
 	}
 }
@@ -618,13 +672,15 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 			}
 		}
 		response.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(response).Encode(map[string]any{"data": []any{map[string]any{"b64_json": base64.StdEncoding.EncodeToString(resultPNG), "revised_prompt": "mocked"}}})
+		_ = json.NewEncoder(response).Encode(map[string]any{"data": []any{map[string]any{
+			"b64_json": base64.StdEncoding.EncodeToString(resultPNG), "revised_prompt": "must stay hidden", "url": "http://172.19.57.1/private.png",
+		}}})
 	}))
 	defer server.Close()
 	config := apiConfiguration{Host: server.URL + "/v1", Key: "test-key", Source: "test"}
 
 	generationRoot := filepath.Join(t.TempDir(), "generation")
-	values, err := parseOptions([]string{"--prompt", "mock generation", "--target-size", "20x20", "--output-dir", generationRoot}, io.Discard)
+	values, err := parseOptions([]string{"--prompt", "mock generation", "--target-size", "20x20", "--report-format", "json", "--output-dir", generationRoot}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -633,8 +689,22 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 		t.Fatal(err)
 	}
 	generationDir := filepath.Join(generationRoot, "2026", "8", "3")
-	if code := runGeneration(context.Background(), values, config, io.Discard, io.Discard); code != 0 {
-		t.Fatalf("generation exited %d", code)
+	var generationOutput, generationError bytes.Buffer
+	if code := runGeneration(context.Background(), values, config, &generationOutput, &generationError); code != 0 {
+		t.Fatalf("generation exited %d: %s", code, generationError.String())
+	}
+	if generationError.Len() != 0 {
+		t.Fatalf("successful generation wrote stderr: %s", generationError.String())
+	}
+	var generationReport generationReport
+	if err := json.Unmarshal(generationOutput.Bytes(), &generationReport); err != nil {
+		t.Fatalf("generation report is not one JSON object: %v; output=%s", err, generationOutput.String())
+	}
+	if generationReport.Mode != "text-to-image" || generationReport.Attempts != 1 || len(generationReport.Outputs) != 1 || generationReport.Outputs[0].Width != 20 || generationReport.Outputs[0].Height != 20 {
+		t.Fatalf("unexpected generation report: %#v", generationReport)
+	}
+	if strings.Contains(generationOutput.String(), "172.19.57.1") || strings.Contains(generationOutput.String(), "must stay hidden") {
+		t.Fatalf("JSON report exposed API-only fields: %s", generationOutput.String())
 	}
 	if matches, _ := filepath.Glob(filepath.Join(generationDir, "*_20x20.png")); len(matches) != 1 {
 		t.Fatalf("target output missing: %v", matches)
@@ -662,8 +732,15 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 		t.Fatal(err)
 	}
 	editDir := filepath.Join(editOutputRoot, "2026", "8", "3")
-	if code := runGeneration(context.Background(), values, config, io.Discard, io.Discard); code != 0 {
-		t.Fatalf("edit exited %d", code)
+	var editOutput, editError bytes.Buffer
+	if code := runGeneration(context.Background(), values, config, &editOutput, &editError); code != 0 {
+		t.Fatalf("edit exited %d: %s", code, editError.String())
+	}
+	if editError.Len() != 0 {
+		t.Fatalf("successful edit wrote stderr: %s", editError.String())
+	}
+	if !strings.Contains(editOutput.String(), "Mode: masked-edit") || !strings.Contains(editOutput.String(), "Image 1 saved to:") || strings.Contains(editOutput.String(), "172.19.57.1") || strings.Contains(editOutput.String(), "must stay hidden") {
+		t.Fatalf("unexpected text report: %s", editOutput.String())
 	}
 	if matches, _ := filepath.Glob(filepath.Join(editDir, "image2_*.png")); len(matches) != 1 {
 		t.Fatalf("edited output missing: %v", matches)
@@ -671,6 +748,35 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 	assertOnlyImageArtifacts(t, editDir)
 	if entries, err := os.ReadDir(processedRoot); err != nil || len(entries) != 0 {
 		t.Fatalf("temporary processed inputs were not cleaned up: entries=%v err=%v", entries, err)
+	}
+}
+
+func TestJSONReportIncludesMultipleOutputs(t *testing.T) {
+	first := writeTestPNG(t, "", 12, 10)
+	second := writeTestPNG(t, "", 9, 7)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		response.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(response).Encode(map[string]any{"data": []any{
+			map[string]any{"b64_json": base64.StdEncoding.EncodeToString(first)},
+			map[string]any{"b64_json": base64.StdEncoding.EncodeToString(second)},
+		}})
+	}))
+	defer server.Close()
+	values, err := parseOptions([]string{"--prompt", "two images", "--n", "2", "--report-format", "json", "--output-dir", t.TempDir()}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := apiConfiguration{Host: server.URL, Key: "test-key"}
+	var stdout, stderr bytes.Buffer
+	if code := runGeneration(context.Background(), values, config, &stdout, &stderr); code != 0 {
+		t.Fatalf("multi-image generation exited %d: %s", code, stderr.String())
+	}
+	var report generationReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("multi-image report is invalid: %v; output=%s", err, stdout.String())
+	}
+	if len(report.Outputs) != 2 || report.Outputs[0].Width != 12 || report.Outputs[0].Height != 10 || report.Outputs[1].Width != 9 || report.Outputs[1].Height != 7 {
+		t.Fatalf("multi-image metadata is incomplete: %#v", report.Outputs)
 	}
 }
 

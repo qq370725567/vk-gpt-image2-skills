@@ -32,8 +32,9 @@ type requestPayload struct {
 }
 
 type apiResult struct {
-	Status  int
-	Payload map[string]any
+	Status   int
+	Payload  map[string]any
+	Attempts int
 }
 
 type requestFunction func(context.Context) (int, map[string]any, error)
@@ -128,14 +129,14 @@ func callWithRetries(ctx context.Context, request requestFunction, sleep func(ti
 		if err != nil {
 			payload = map[string]any{"error": map[string]any{"type": "network_error", "message": err.Error()}}
 			if attempt >= maxAttempts {
-				return apiResult{Status: 0, Payload: payload}, nil
+				return apiResult{Status: 0, Payload: payload, Attempts: attempt}, nil
 			}
 			sleep(time.Duration(min(1<<(attempt-1), 8)) * time.Second)
 			continue
 		}
 		if hasAPIError(status, payload) {
 			if attempt >= maxAttempts || !isRetryableResponse(status, payload) {
-				return apiResult{Status: status, Payload: payload}, nil
+				return apiResult{Status: status, Payload: payload, Attempts: attempt}, nil
 			}
 			sleep(time.Duration(min(1<<(attempt-1), 8)) * time.Second)
 			continue
@@ -145,7 +146,7 @@ func callWithRetries(ctx context.Context, request requestFunction, sleep func(ti
 			emptyAttempts++
 			continue
 		}
-		return apiResult{Status: status, Payload: payload}, nil
+		return apiResult{Status: status, Payload: payload, Attempts: attempt}, nil
 	}
 }
 

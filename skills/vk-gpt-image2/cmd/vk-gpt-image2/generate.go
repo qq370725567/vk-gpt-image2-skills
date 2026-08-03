@@ -53,6 +53,7 @@ func responseItems(payload map[string]any) []map[string]any {
 }
 
 func runGeneration(ctx context.Context, values options, config apiConfiguration, stdout, stderr io.Writer) int {
+	startedAt := time.Now()
 	if values.PromptFile != "" {
 		if err := validateExistingFile(values.PromptFile, "Prompt file"); err != nil {
 			fmt.Fprintln(stderr, err)
@@ -99,7 +100,6 @@ func runGeneration(ctx context.Context, values options, config apiConfiguration,
 			return 1
 		}
 		values.Images = append(values.Images, clipboardPath)
-		fmt.Fprintf(stdout, "Clipboard image saved to: %s\n", clipboardPath)
 	}
 	originalImages := append([]string{}, values.Images...)
 	processedImages, processedMetadata, processedDirectory, err := preprocessInputs(values, stem)
@@ -139,7 +139,7 @@ func runGeneration(ctx context.Context, values options, config apiConfiguration,
 		drawnSource := ""
 		if values.MaskDraw {
 			drawnSource = filepath.Join(values.OutputDir, "drawn-masks", stem+"_drawn_mask.png")
-			err := runMaskPainter(maskPainterOptions{Image: values.Images[0], Output: drawnSource, MaxDisplaySide: 1200, BrushSize: 48}, stdout)
+			err := runMaskPainter(maskPainterOptions{Image: values.Images[0], Output: drawnSource, MaxDisplaySide: 1200, BrushSize: 48}, stderr)
 			if err != nil {
 				fmt.Fprintf(stderr, "Mask draw error: %v\n", err)
 				return 1
@@ -195,47 +195,54 @@ func runGeneration(ctx context.Context, values options, config apiConfiguration,
 			return requestJSON(ctx, client, endpoint, config.Key, payload)
 		}
 	}
-	fmt.Fprintf(stdout, "Calling OpenAI image %s API...\n", mode)
-	if metadata != nil {
-		fmt.Fprintf(stdout, "Mask saved to: %s\n", metadata.Path)
-	}
 	result, err := callWithRetries(ctx, request, time.Sleep)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "HTTP status: %d\n", result.Status)
 	if hasAPIError(result.Status, result.Payload) {
 		fmt.Fprintf(stderr, "API error: %s\n", errorText(responseError(result.Payload)))
 		return 2
 	}
 	items := responseItems(result.Payload)
-	fmt.Fprintf(stdout, "data length: %d\n", len(items))
 	if len(items) == 0 {
 		fmt.Fprintln(stderr, "No image data returned.")
 		return 3
 	}
+	finalPaths := make([]string, 0, len(items))
 	for index, item := range items {
 		outputPath := outputImagePath(values.OutputDir, stem, index+1, len(items))
 		if err := decodeResponseImage(ctx, client, item, outputPath); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 3
 		}
-		fmt.Fprintf(stdout, "Image %d saved to: %s\n", index+1, outputPath)
+		finalPath := outputPath
 		if values.TargetSize != nil {
 			targetPath := targetImagePath(values.OutputDir, stem, index+1, len(items), *values.TargetSize)
 			if err := cropResize(outputPath, targetPath, *values.TargetSize); err != nil {
 				fmt.Fprintln(stderr, err)
 				return 3
 			}
-			fmt.Fprintf(stdout, "Target image %d saved to: %s\n", index+1, targetPath)
+			finalPath = targetPath
 		}
-		if remote, ok := item["url"].(string); ok && remote != "" {
-			fmt.Fprintf(stdout, "URL %d: %s\n", index+1, remote)
+		finalPaths = append(finalPaths, finalPath)
+	}
+	reportMode := "text-to-image"
+	if mode == "edit" {
+		reportMode = "image-to-image"
+		if maskPath != "" {
+			reportMode = "masked-edit"
 		}
-		if revised, ok := item["revised_prompt"].(string); ok && revised != "" {
-			fmt.Fprintf(stdout, "Revised prompt %d: %s\n", index+1, revised)
-		}
+	}
+	report, err := buildGenerationReport(reportMode, values, result.Attempts, finalPaths)
+	if err != nil {
+		fmt.Fprintf(stderr, "Output verification error: %v\n", err)
+		return 3
+	}
+	report.ElapsedMS = time.Since(startedAt).Milliseconds()
+	if err := writeGenerationReport(stdout, values.ReportFormat, report); err != nil {
+		fmt.Fprintf(stderr, "Report error: %v\n", err)
+		return 3
 	}
 	return 0
 }

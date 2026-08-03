@@ -10,6 +10,9 @@ Run offline checks:
 
 Checks include the standalone runtime target, the user-level `.env`, API key, configured host/endpoints, clipboard backend, output directory write access, embedded mask painter, and executable path. No Python, Node.js, Go, npm package, or third-party dynamic library is needed at runtime.
 
+For normal image requests, invoke the CLI directly instead of running `--self-test` or separate
+filesystem checks first. The CLI validates configuration, inputs, and output access itself.
+
 ## API Configuration
 
 Create the user-level `.env` at `%USERPROFILE%/.vk-gpt-image2-skills/.env` on Windows or `$HOME/.vk-gpt-image2-skills/.env` on macOS:

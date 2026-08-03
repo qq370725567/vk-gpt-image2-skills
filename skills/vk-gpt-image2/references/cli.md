@@ -15,12 +15,19 @@ Run these PowerShell commands from the skill directory. Go requires `GOOS=darwin
 
 ```powershell
 $env:CGO_ENABLED = "0"
-$env:GOOS = "darwin"
+$env:GOOS = "windows"
 $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o "bin/vk-gpt-image2-macos-amd64" ./cmd/vk-gpt-image2
+go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o "bin/vk-gpt-image2-windows-amd64.exe" ./cmd/vk-gpt-image2
 
 $env:GOARCH = "arm64"
-go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o "bin/vk-gpt-image2-macos-arm64" ./cmd/vk-gpt-image2
+go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o "bin/vk-gpt-image2-windows-arm64.exe" ./cmd/vk-gpt-image2
+
+$env:GOOS = "darwin"
+$env:GOARCH = "amd64"
+go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o "bin/vk-gpt-image2-macos-amd64" ./cmd/vk-gpt-image2
+
+$env:GOARCH = "arm64"
+go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o "bin/vk-gpt-image2-macos-arm64" ./cmd/vk-gpt-image2
 ```
 
 ## Core Inputs
@@ -31,6 +38,7 @@ go build -trimpath -ldflags "-s -w -X main.version=1.0.0" -o "bin/vk-gpt-image2-
 - `--size WIDTHxHEIGHT`: API request size. Default `1254x1254`.
 - `--n N`: number of variants. Default `1`.
 - `--response-format b64_json|url`: default `b64_json`.
+- `--report-format text|json`: successful result format. Default `text`; agents should use `json`.
 - `--timeout SECONDS`: request timeout. Default `600` seconds (10 minutes).
 
 ## API Configuration
@@ -91,5 +99,16 @@ Processed copies are created in the system temporary directory and deleted when 
 - `--target-size WIDTHxHEIGHT`: crop/resize each result after generation.
 - `--dry-run`: validate and print request details without calling the API.
 - `--self-test`: run offline environment checks and exit.
+
+Successful normal runs write only the final report to standard output. Text reports retain
+`Image N saved to: <absolute-path>` lines for compatibility. JSON reports contain `status`, `mode`,
+`model`, `request_size`, `elapsed_ms`, `attempts`, and an `outputs` array. Each output contains
+`file_name`, `path`, `width`, `height`, `format`, `mime_type`, `bytes`, and `saved_at`. API URLs,
+revised prompts, HTTP status diagnostics, and raw API payloads are not included. Errors and the
+interactive mask-painter URL use standard error.
+
+When `--target-size` is present, the report lists the final resized images. Otherwise it lists the
+images decoded from the API response. The CLI verifies every reported path and reads its metadata
+before returning success, so callers do not need a second metadata command.
 
 Every run uses `<root>/<year>/<month>/<day>` based on the local command-start date, with unpadded month and day values. For example, a root of `/images` on August 3, 2026 writes to `/images/2026/8/3`. The dated output directory contains image artifacts only. Raw API responses and run summaries are kept in memory and are not persisted as JSON files.
