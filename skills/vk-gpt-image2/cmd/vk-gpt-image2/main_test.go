@@ -118,20 +118,30 @@ func TestUserEnvPathUsesPlatformHomeDirectory(t *testing.T) {
 	}
 }
 
+func packagedDefaultModel(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "bin", "default-model.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(strings.TrimPrefix(string(raw), "\uFEFF"))
+}
+
 func TestConfigureWritesOnlyAfterSuccessfulValidation(t *testing.T) {
+	model := packagedDefaultModel(t)
 	directory := t.TempDir()
 	path := filepath.Join(directory, ".env")
 	requests := 0
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		requests++
-		if request.URL.Path != "/v1/models/gpt-image-2" {
+		if request.URL.Path != "/v1/models/"+model {
 			t.Errorf("unexpected validation path: %s", request.URL.Path)
 		}
 		if request.Header.Get("Authorization") != "Bearer valid-key" {
 			t.Error("validation request did not use the supplied key")
 		}
 		response.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(response).Encode(map[string]any{"id": "gpt-image-2", "object": "model"})
+		_ = json.NewEncoder(response).Encode(map[string]any{"id": model, "object": "model"})
 	}))
 	defer server.Close()
 
@@ -139,7 +149,7 @@ func TestConfigureWritesOnlyAfterSuccessfulValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !report.OK || report.Model != "gpt-image-2" || requests != 1 {
+	if !report.OK || report.Model != model || requests != 1 {
 		t.Fatalf("unexpected configuration report: %#v; requests=%d", report, requests)
 	}
 	config, err := loadAPIConfiguration(path)
@@ -159,6 +169,7 @@ func TestConfigureWritesOnlyAfterSuccessfulValidation(t *testing.T) {
 }
 
 func TestConfigureFallsBackToModelListWhenSingleModelEndpointUnsupported(t *testing.T) {
+	model := packagedDefaultModel(t)
 	directory := t.TempDir()
 	path := filepath.Join(directory, ".env")
 	requests := 0
@@ -166,13 +177,13 @@ func TestConfigureFallsBackToModelListWhenSingleModelEndpointUnsupported(t *test
 		requests++
 		response.Header().Set("Content-Type", "application/json")
 		switch request.URL.Path {
-		case "/v1/models/gpt-image-2":
+		case "/v1/models/" + model:
 			response.WriteHeader(http.StatusNotFound)
 			_ = json.NewEncoder(response).Encode(map[string]any{"error": map[string]any{"message": "not found"}})
 		case "/v1/models":
 			_ = json.NewEncoder(response).Encode(map[string]any{"data": []any{
 				map[string]any{"id": "gpt-5.6-sol"},
-				map[string]any{"id": "gpt-image-2"},
+				map[string]any{"id": model},
 			}})
 		default:
 			t.Errorf("unexpected validation path: %s", request.URL.Path)
@@ -184,7 +195,7 @@ func TestConfigureFallsBackToModelListWhenSingleModelEndpointUnsupported(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !report.OK || report.Model != "gpt-image-2" || requests != 2 {
+	if !report.OK || report.Model != model || requests != 2 {
 		t.Fatalf("unexpected configuration report: %#v; requests=%d", report, requests)
 	}
 	config, err := loadAPIConfiguration(path)
@@ -240,6 +251,7 @@ func TestConfigureDoesNotWriteInvalidConfiguration(t *testing.T) {
 }
 
 func TestConfigureOverwritesExistingFileAfterValidation(t *testing.T) {
+	model := packagedDefaultModel(t)
 	directory := t.TempDir()
 	path := filepath.Join(directory, ".env")
 	original := []byte("API_HOST=https://existing.test/v1\nAPI_KEY=existing\nOUTPUT_DIR=custom-images\n")
@@ -250,7 +262,7 @@ func TestConfigureOverwritesExistingFileAfterValidation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		requests++
 		response.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(response).Encode(map[string]any{"id": "gpt-image-2", "object": "model"})
+		_ = json.NewEncoder(response).Encode(map[string]any{"id": model, "object": "model"})
 	}))
 	defer server.Close()
 
@@ -407,7 +419,7 @@ func TestOutputInspectionAndReportFormats(t *testing.T) {
 		t.Fatalf("unexpected output metadata: %#v", output)
 	}
 	report := generationReport{
-		Status: "success", Mode: "text-to-image", Model: "gpt-image-2", RequestSize: "1254x1254",
+		Status: "success", Mode: "text-to-image", Model: "test-image-model", RequestSize: "1254x1254",
 		ElapsedMS: 1234, Attempts: 2, Outputs: []outputReport{output},
 	}
 	var jsonOutput bytes.Buffer
@@ -635,6 +647,8 @@ func assertOnlyImageArtifacts(t *testing.T, directory string) {
 }
 
 func TestGenerationAndEditWorkflows(t *testing.T) {
+	model := packagedDefaultModel(t)
+	const editModel = "custom-edit-model"
 	resultPNG := writeTestPNG(t, "", 40, 30)
 	mode := "generation"
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -645,29 +659,24 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 			if request.URL.Path != "/v1/images/generations" || !strings.HasPrefix(request.Header.Get("Content-Type"), "application/json") {
 				t.Errorf("bad generation request: %s %s", request.URL.Path, request.Header.Get("Content-Type"))
 			}
+			var payload requestPayload
+			if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+				t.Error(err)
+			} else if payload.Model != model {
+				t.Errorf("unexpected generation model: %q", payload.Model)
+			}
 		} else {
 			if request.URL.Path != "/v1/images/edits" {
 				t.Errorf("bad edit endpoint: %s", request.URL.Path)
 			}
-			reader, err := request.MultipartReader()
-			if err != nil {
+			if err := request.ParseMultipartForm(1 << 20); err != nil {
 				t.Error(err)
 			} else {
-				fields := map[string]bool{}
-				for {
-					part, err := reader.NextPart()
-					if err == io.EOF {
-						break
-					}
-					if err != nil {
-						t.Error(err)
-						break
-					}
-					fields[part.FormName()] = true
-					_, _ = io.Copy(io.Discard, part)
+				if got := request.PostFormValue("model"); got != editModel {
+					t.Errorf("unexpected edit model: %q", got)
 				}
-				if !fields["image[]"] || !fields["mask"] {
-					t.Errorf("multipart fields incomplete: %#v", fields)
+				if files := request.MultipartForm.File; len(files["image[]"]) == 0 || len(files["mask"]) == 0 {
+					t.Errorf("multipart files incomplete: %#v", files)
 				}
 			}
 		}
@@ -700,7 +709,7 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 	if err := json.Unmarshal(generationOutput.Bytes(), &generationReport); err != nil {
 		t.Fatalf("generation report is not one JSON object: %v; output=%s", err, generationOutput.String())
 	}
-	if generationReport.Mode != "text-to-image" || generationReport.Attempts != 1 || len(generationReport.Outputs) != 1 || generationReport.Outputs[0].Width != 20 || generationReport.Outputs[0].Height != 20 {
+	if generationReport.Model != model || generationReport.Mode != "text-to-image" || generationReport.Attempts != 1 || len(generationReport.Outputs) != 1 || generationReport.Outputs[0].Width != 20 || generationReport.Outputs[0].Height != 20 {
 		t.Fatalf("unexpected generation report: %#v", generationReport)
 	}
 	if strings.Contains(generationOutput.String(), "172.19.57.1") || strings.Contains(generationOutput.String(), "must stay hidden") {
@@ -723,7 +732,7 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 		t.Setenv(name, processedRoot)
 	}
 	editOutputRoot := filepath.Join(editRoot, "edit")
-	values, err = parseOptions([]string{"--prompt", "mock edit", "--image", source, "--mask-auto", "center", "--output-dir", editOutputRoot}, io.Discard)
+	values, err = parseOptions([]string{"--prompt", "mock edit", "--model", editModel, "--image", source, "--mask-auto", "center", "--output-dir", editOutputRoot}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -738,6 +747,9 @@ func TestGenerationAndEditWorkflows(t *testing.T) {
 	}
 	if editError.Len() != 0 {
 		t.Fatalf("successful edit wrote stderr: %s", editError.String())
+	}
+	if !strings.Contains(editOutput.String(), "Model: "+editModel+"\n") {
+		t.Fatalf("edit report missing requested model: %s", editOutput.String())
 	}
 	if !strings.Contains(editOutput.String(), "Mode: masked-edit") || !strings.Contains(editOutput.String(), "Image 1 saved to:") || strings.Contains(editOutput.String(), "172.19.57.1") || strings.Contains(editOutput.String(), "must stay hidden") {
 		t.Fatalf("unexpected text report: %s", editOutput.String())

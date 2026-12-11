@@ -1,4 +1,4 @@
-# GPT Image 2 CLI Reference
+# GPT Image CLI Reference
 
 Run:
 
@@ -34,7 +34,7 @@ go build -trimpath -ldflags "-s -w -X main.version=1.1.0" -o "bin/vk-gpt-image2-
 
 - `--prompt TEXT`: prompt text. Mutually exclusive with `--prompt-file`.
 - `--prompt-file PATH`: UTF-8 prompt file.
-- `--model MODEL`: default `gpt-image-2`.
+- `--model MODEL` overrides the default for one request. The CLI reads the default from [default-model.txt](../bin/default-model.txt) beside the executable. When the executable is distributed alone, it uses the model embedded at build time.
 - `--size WIDTHxHEIGHT`: API request size. Default `1254x1254`.
 - `--n N`: number of variants. Default `1`.
 - `--response-format b64_json|url`: default `b64_json`.
@@ -53,7 +53,7 @@ OUTPUT_DIR=
 
 This exact user-level file and both API settings are required. `OUTPUT_DIR` is optional and defaults to the directory containing the `.env`. Relative output roots are resolved from the `.env` directory; absolute paths are used directly. Environment variables and `~` are not expanded. System environment variables used as API settings, repository-local `.env` files, command-line API credentials, legacy variable names, `.env.example`, and built-in API defaults are not used. `API_HOST` may include or omit `/v1`; the executable removes trailing slashes and appends `/v1` when needed before adding `/images/generations` or `/images/edits`.
 
-When the user-level `.env` is missing or needs replacement, provide `API_HOST` and `API_KEY` to the AI assistant. The assistant passes them as one JSON object to `"$EXE" configure` through standard input. This subcommand accepts no credential arguments, normalizes `API_HOST`, and validates access to `gpt-image-2`: it queries `GET <normalized API_HOST>/models/gpt-image-2` first and, when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), falls back to `GET <normalized API_HOST>/models` and requires `gpt-image-2` in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the list fallback. It creates or replaces the user-level `.env` only after successful authentication and model confirmation. The saved host includes `/v1`; first-time configuration writes the `.env` directory as `OUTPUT_DIR`, while reconfiguration preserves an existing custom root. Failed validation never creates a missing file or changes an existing one.
+When the user-level `.env` is missing or needs replacement, provide `API_HOST` and `API_KEY` to the AI assistant. The assistant passes them as one JSON object to `"$EXE" configure` through standard input. This subcommand accepts no credential arguments, normalizes `API_HOST`, and validates access to the default model. It queries `GET <normalized API_HOST>/models/{model}` first and, when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), falls back to `GET <normalized API_HOST>/models` and requires the default model ID in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the list fallback. It creates or replaces the user-level `.env` only after successful authentication and model confirmation. The saved host includes `/v1`; first-time configuration writes the `.env` directory as `OUTPUT_DIR`, while reconfiguration preserves an existing custom root. Failed validation never creates a missing file or changes an existing one.
 
 ## Image-To-Image
 

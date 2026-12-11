@@ -1,11 +1,11 @@
-<p align="center"><img src="./data/images/banner.svg" alt="vk-gpt-image2-skills：面向 AI Agent 的 GPT Image 2 图片生成与编辑 Skill" width="800" /></p>
+<p align="center"><img src="./data/images/banner.svg" alt="vk-gpt-image2-skills：面向 AI Agent 的 GPT Image 图片生成与编辑 Skill" width="800" /></p>
 
-<h3 align="center">面向任意 AI Agent 的 GPT Image 2 图片生成与编辑 Skill</h3>
+<h3 align="center">面向任意 AI Agent 的 GPT Image 图片生成与编辑 Skill</h3>
 
 <p align="center">
   <a href="https://github.com/qq370725567/vk-gpt-image2-skills"><img src="https://img.shields.io/github/stars/qq370725567/vk-gpt-image2-skills?style=flat-square&color=0969da" alt="Stars"></a>
   <a href="https://github.com/qq370725567/vk-gpt-image2-skills/forks"><img src="https://img.shields.io/github/forks/qq370725567/vk-gpt-image2-skills?style=flat-square&color=2da44e" alt="Forks"></a>
-  <a href="./skills/vk-gpt-image2/SKILL.md"><img src="https://img.shields.io/badge/Model-gpt--image--2-0e7490?style=flat-square" alt="Model: gpt-image-2"></a>
+  <a href="./skills/vk-gpt-image2/SKILL.md"><img src="https://img.shields.io/badge/Model-gpt--image-0e7490?style=flat-square" alt="Model: gpt-image"></a>
   <a href="./skills/vk-gpt-image2/bin"><img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS-7c3aed?style=flat-square" alt="Platforms: Windows and macOS"></a>
   <a href="./skills/vk-gpt-image2/cmd/vk-gpt-image2"><img src="https://img.shields.io/badge/Runtime-Standalone%20Go%20CLI-f59e0b?style=flat-square" alt="Runtime: standalone Go CLI"></a>
 </p>
@@ -32,7 +32,7 @@
 - CLI 可一次返回经过文件核验的 JSON 报告，Agent 无需独立预检或生成后元数据命令
 - 在 Codex 中首次等待 60 秒、之后每 20 秒等待一次，兼顾响应速度和长任务滚动稳定性
 - 支持多图输出、输出后裁剪缩放和可恢复错误重试
-- 严格验证 `API_HOST`、`API_KEY` 和 `gpt-image-2` 模型可用性
+- 验证 `API_HOST`、`API_KEY` 和默认图片模型的可用性
 - 内置运行时环境，无需额外安装 Python、Node.js、Go 或第三方运行时
 
 ## 平台支持
@@ -128,7 +128,9 @@ API_KEY=你的 API Key
 OUTPUT_DIR=图片保存根目录（可留空）
 ```
 
-推荐直接让正在使用的 Agent 调用 skill 进行配置，并提供实际的 `API_HOST` 和 `API_KEY`。skill 会通过标准输入调用 `configure`，先验证凭据和 `gpt-image-2` 模型，再写入用户级 `.env`。
+推荐直接让正在使用的 Agent 调用 skill 进行配置，并提供实际的 `API_HOST` 和 `API_KEY`。skill 会通过标准输入调用 `configure`，先验证凭据和默认模型的访问权限，再写入用户级 `.env`。
+
+升级默认模型时，只需将 [bin/default-model.txt](skills/vk-gpt-image2/bin/default-model.txt) 中的一行替换为新的模型 ID。随技能安装的 CLI 在下次运行时读取它。单次生成或编辑可用 `--model` 指定模型。
 
 ```text
 使用 vk-gpt-image2 skill 配置图片服务。API_HOST 是 https://api.openai.com（这里改成你的 API 地址），API_KEY sk-xxxx（这里改成你的 API Key）。
@@ -175,14 +177,14 @@ Agent 会根据 `SKILL.md` 选择当前平台的二进制、整理英文图片�
 
 正常生成会直接执行一次 CLI 调用，并使用 `--report-format json` 返回已核验的路径、尺寸、格式、MIME、文件大小和保存时间。不需要先检查 `.env`、可执行文件或输出目录，也不需要在生成后再次读取图片元数据；CLI 会统一校验并在失败时返回明确错误。
 
-成功生成或编辑后，最终回复首先输出以下固定字段报告，并保留分组空行：
+成功生成或编辑后，最终回复使用以下报告格式并保留分组空行。模型字段取自本次 CLI 返回的 JSON `model` 值。
 
 ```text
 生成报告
 
 状态              success
 生成模式          text-to-image
-模型              gpt-image-2
+模型              <CLI JSON 中的 model>
 请求尺寸          1254x1254
 输出尺寸          1254x1254
 图片数量          1

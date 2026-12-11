@@ -108,9 +108,13 @@ func TestPackagedWindowsConfigurationBootstrap(t *testing.T) {
 		t.Fatalf("missing configuration guidance failed: err=%v output=%s", err, missingOutput)
 	}
 
+	const model = "test-image-upgrade"
+	if err := os.WriteFile(filepath.Join(bin, "default-model.txt"), []byte(model+"\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		response.Header().Set("Content-Type", "application/json")
-		if request.URL.Path != "/v1/models/gpt-image-2" && request.URL.Path != "/v1/models" {
+		if request.URL.Path != "/v1/models/"+model && request.URL.Path != "/v1/models" {
 			t.Errorf("unexpected validation path: %s", request.URL.Path)
 		}
 		if request.Header.Get("Authorization") != "Bearer valid-key" {
@@ -118,10 +122,10 @@ func TestPackagedWindowsConfigurationBootstrap(t *testing.T) {
 			_ = json.NewEncoder(response).Encode(map[string]any{"error": map[string]any{"code": "invalid_api_key"}})
 			return
 		}
-		if request.URL.Path != "/v1/models/gpt-image-2" {
+		if request.URL.Path != "/v1/models/"+model {
 			t.Errorf("valid key unexpectedly used list validation: %s", request.URL.Path)
 		}
-		_ = json.NewEncoder(response).Encode(map[string]any{"id": "gpt-image-2", "object": "model"})
+		_ = json.NewEncoder(response).Encode(map[string]any{"id": model, "object": "model"})
 	}))
 	defer server.Close()
 
@@ -131,6 +135,19 @@ func TestPackagedWindowsConfigurationBootstrap(t *testing.T) {
 	configureOutput, err := configure.CombinedOutput()
 	if err != nil {
 		t.Fatalf("packaged configure failed: %v output=%s", err, configureOutput)
+	}
+	for _, test := range []struct {
+		args []string
+		want string
+	}{
+		{nil, model},
+		{[]string{"--model", "custom-model"}, "custom-model"},
+	} {
+		args := append([]string{"--dry-run", "--prompt", "model selection"}, test.args...)
+		output, err := exec.Command(executable, args...).CombinedOutput()
+		if err != nil || !bytes.Contains(output, []byte(`"model": "`+test.want+`"`)) {
+			t.Fatalf("packaged dry run: want model %q, err=%v output=%s", test.want, err, output)
+		}
 	}
 	envPath := filepath.Join(directory, ".vk-gpt-image2-skills", ".env")
 	config, err := loadAPIConfiguration(envPath)

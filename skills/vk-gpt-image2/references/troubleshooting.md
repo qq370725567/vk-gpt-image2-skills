@@ -1,4 +1,4 @@
-# GPT Image 2 Troubleshooting
+# GPT Image Troubleshooting
 
 ## Self Test
 
@@ -29,7 +29,7 @@ Generated artifacts are saved below `<OUTPUT_DIR>/<year>/<month>/<day>` using th
 
 `API_HOST` may include or omit `/v1`. The executable removes trailing slashes and appends `/v1` automatically when needed. A successful `configure` call saves the normalized address including `/v1`.
 
-If the user-level `.env` is missing, the executable stops before any image request and tells the user to provide `API_HOST` and `API_KEY` to the AI assistant. The assistant must send those values as JSON to `"$EXE" configure` through standard input. The command performs a no-image validation request to `<normalized API_HOST>/models/gpt-image-2` first; when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), it falls back to `GET <normalized API_HOST>/models` and requires `gpt-image-2` in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the fallback. Only a successful authenticated response confirming `gpt-image-2` permits creation or replacement of the user-level `.env`. First-time configuration writes the `.env` directory as `OUTPUT_DIR`, and successful reconfiguration preserves an existing custom value. Invalid credentials, unavailable hosts/models, and malformed input never create a missing file or change an existing one.
+If the user-level `.env` is missing, the executable stops before any image request and tells the user to provide `API_HOST` and `API_KEY` to the AI assistant. The assistant must send those values as JSON to `"$EXE" configure` through standard input. The command performs a no-image validation request to `<normalized API_HOST>/models/{model}` first; when the gateway does not implement the single-model endpoint (a common difference on AI-router proxies), it falls back to `GET <normalized API_HOST>/models` and requires the default model ID in the returned model list. Network-level failures (unreachable host or timeout) stop immediately without the fallback. Only a successful authenticated response confirming the default model ID permits creation or replacement of the user-level `.env`. First-time configuration writes the `.env` directory as `OUTPUT_DIR`, and successful reconfiguration preserves an existing custom value. Invalid credentials, unavailable hosts/models, and malformed input never create a missing file or change an existing one.
 
 ## Retry Behavior
 

@@ -1,11 +1,11 @@
-<p align="center"><img src="./data/images/banner.svg" alt="vk-gpt-image2-skills: GPT Image 2 image generation and editing skill for AI agents" width="800" /></p>
+<p align="center"><img src="./data/images/banner.svg" alt="vk-gpt-image2-skills: GPT Image image generation and editing skill for AI agents" width="800" /></p>
 
-<h3 align="center">GPT Image 2 Image Generation and Editing Skill for AI Agents</h3>
+<h3 align="center">GPT Image Image Generation and Editing Skill for AI Agents</h3>
 
 <p align="center">
   <a href="https://github.com/qq370725567/vk-gpt-image2-skills"><img src="https://img.shields.io/github/stars/qq370725567/vk-gpt-image2-skills?style=flat-square&color=0969da" alt="Stars"></a>
   <a href="https://github.com/qq370725567/vk-gpt-image2-skills/forks"><img src="https://img.shields.io/github/forks/qq370725567/vk-gpt-image2-skills?style=flat-square&color=2da44e" alt="Forks"></a>
-  <a href="./skills/vk-gpt-image2/SKILL.md"><img src="https://img.shields.io/badge/Model-gpt--image--2-0e7490?style=flat-square" alt="Model: gpt-image-2"></a>
+  <a href="./skills/vk-gpt-image2/SKILL.md"><img src="https://img.shields.io/badge/Model-gpt--image-0e7490?style=flat-square" alt="Model: gpt-image"></a>
   <a href="./skills/vk-gpt-image2/bin"><img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS-7c3aed?style=flat-square" alt="Platforms: Windows and macOS"></a>
   <a href="./skills/vk-gpt-image2/cmd/vk-gpt-image2"><img src="https://img.shields.io/badge/Runtime-Standalone%20Go%20CLI-f59e0b?style=flat-square" alt="Runtime: standalone Go CLI"></a>
 </p>
@@ -32,7 +32,7 @@ Includes a standalone Go CLI and binaries for four Windows and macOS platforms. 
 - Let the CLI return one verified JSON report so agents need no separate preflight or post-generation metadata command
 - In Codex, wait 60 seconds initially and then every 20 seconds to balance responsiveness with long-task scroll stability
 - Support multiple image outputs, post-generation crop and resize, and retries for recoverable errors
-- Strictly validate `API_HOST`, `API_KEY`, and `gpt-image-2` model availability
+- Validate `API_HOST`, `API_KEY`, and access to the default image model
 - Include the runtime environment, with no additional Python, Node.js, Go, or third-party runtime installation required
 
 ## Supported Platforms
@@ -127,7 +127,9 @@ API_KEY=your API key
 OUTPUT_DIR=image output root (optional)
 ```
 
-The recommended approach is to ask the agent currently in use to configure the skill and provide the actual `API_HOST` and `API_KEY`. The skill invokes `configure` through standard input, validates the credentials and the `gpt-image-2` model, and then writes the user-level `.env` file.
+The recommended approach is to ask the agent currently in use to configure the skill and provide the actual `API_HOST` and `API_KEY`. The skill invokes `configure` through standard input, validates the credentials and access to the default model, and then writes the user-level `.env` file.
+
+To upgrade the default model, replace the single model ID in [bin/default-model.txt](skills/vk-gpt-image2/bin/default-model.txt). The bundled CLI reads it on the next run. Use `--model` to select a model for a single generation or edit.
 
 ```text
 Use the vk-gpt-image2 skill to configure the image service. API_HOST is https://api.openai.com (replace this with your API address), and API_KEY is sk-xxxx (replace this with your API key).
@@ -174,14 +176,14 @@ The agent selects the correct platform binary according to `SKILL.md`, converts 
 
 Normal generation uses one direct CLI call with `--report-format json`. The result includes verified paths, dimensions, formats, MIME types, byte sizes, and saved times. No separate `.env`, executable, or output-directory preflight is needed, and the agent does not read image metadata again after generation; the CLI performs those checks and reports failures directly.
 
-After a successful generation or edit, the final response begins with this fixed-field report and preserves the group spacing:
+After a successful generation or edit, the final response uses the following report format and group spacing. The Model field shows the `model` value from the CLI JSON for that request.
 
 ```text
 Generation report
 
 Status             success
 Generation mode    text-to-image
-Model              gpt-image-2
+Model              <model from CLI JSON>
 Request size       1254x1254
 Output size        1254x1254
 Image count        1

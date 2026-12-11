@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	skill "vk-gpt-image2"
 )
 
 const (
@@ -64,9 +66,9 @@ func normalizeConfigurationInput(input configurationInput) (apiConfiguration, er
 	return apiConfiguration{Host: host, Key: key}, nil
 }
 
-func validateConfiguration(ctx context.Context, client *http.Client, config apiConfiguration) (string, error) {
-	single := config.Host + "/models/gpt-image-2"
-	singleErr := confirmSingleModel(ctx, client, config, single)
+func validateConfiguration(ctx context.Context, client *http.Client, config apiConfiguration, model string) (string, error) {
+	single := config.Host + "/models/" + url.PathEscape(model)
+	singleErr := confirmSingleModel(ctx, client, config, single, model)
 	if singleErr == nil {
 		return single, nil
 	}
@@ -78,17 +80,17 @@ func validateConfiguration(ctx context.Context, client *http.Client, config apiC
 	}
 	// Some gateways (commonly AI-router proxies) do not implement the
 	// single-model endpoint GET /models/{model} and only support the list
-	// endpoint. Fall back to GET /models and require gpt-image-2 in the
+	// endpoint. Fall back to GET /models and require the default model in the
 	// returned model list before writing the configuration.
 	list := config.Host + "/models"
-	if listErr := confirmModelList(ctx, client, config, list); listErr == nil {
+	if listErr := confirmModelList(ctx, client, config, list, model); listErr == nil {
 		return list, nil
 	} else {
 		return list, fmt.Errorf("single-model endpoint %s failed: %v; list endpoint %s failed: %v", single, singleErr, list, listErr)
 	}
 }
 
-func confirmSingleModel(ctx context.Context, client *http.Client, config apiConfiguration, endpoint string) error {
+func confirmSingleModel(ctx context.Context, client *http.Client, config apiConfiguration, endpoint, model string) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
@@ -113,13 +115,13 @@ func confirmSingleModel(ctx context.Context, client *http.Client, config apiConf
 		return fmt.Errorf("validation returned HTTP %d: %s", response.StatusCode, errorText(responseError(payload)))
 	}
 	modelID, _ := payload["id"].(string)
-	if modelID != "gpt-image-2" {
-		return fmt.Errorf("validation response did not confirm model gpt-image-2")
+	if modelID != model {
+		return fmt.Errorf("validation response did not confirm model %s", model)
 	}
 	return nil
 }
 
-func confirmModelList(ctx context.Context, client *http.Client, config apiConfiguration, endpoint string) error {
+func confirmModelList(ctx context.Context, client *http.Client, config apiConfiguration, endpoint, model string) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
@@ -146,11 +148,11 @@ func confirmModelList(ctx context.Context, client *http.Client, config apiConfig
 	items, _ := payload["data"].([]any)
 	for _, item := range items {
 		entry, _ := item.(map[string]any)
-		if modelID, _ := entry["id"].(string); modelID == "gpt-image-2" {
+		if modelID, _ := entry["id"].(string); modelID == model {
 			return nil
 		}
 	}
-	return fmt.Errorf("validation response listed no gpt-image-2 model (HTTP %d)", response.StatusCode)
+	return fmt.Errorf("validation response listed no %s model (HTTP %d)", model, response.StatusCode)
 }
 
 func quoteDotenvValue(value string) string {
@@ -201,7 +203,11 @@ func configureAPI(ctx context.Context, client *http.Client, path string, input c
 	if err != nil {
 		return configurationReport{}, err
 	}
-	endpoint, err := validateConfiguration(ctx, client, config)
+	model, err := skill.DefaultModel()
+	if err != nil {
+		return configurationReport{}, err
+	}
+	endpoint, err := validateConfiguration(ctx, client, config, model)
 	if err != nil {
 		return configurationReport{}, err
 	}
@@ -212,7 +218,7 @@ func configureAPI(ctx context.Context, client *http.Client, path string, input c
 	if err := writeConfigurationFile(path, config); err != nil {
 		return configurationReport{}, err
 	}
-	return configurationReport{OK: true, Model: "gpt-image-2", ValidationEndpoint: endpoint, ConfigPath: path}, nil
+	return configurationReport{OK: true, Model: model, ValidationEndpoint: endpoint, ConfigPath: path}, nil
 }
 
 func runConfigureCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -241,5 +247,5 @@ func runConfigureCommand(args []string, stdin io.Reader, stdout, stderr io.Write
 }
 
 func configurationRequiredMessage(path string) string {
-	return fmt.Sprintf("Configuration required: user-level file %s was not found. Provide API_HOST and API_KEY to the AI assistant. The assistant must pass them as JSON on standard input to `vk-gpt-image2 configure`; the command validates access to gpt-image-2 and creates the user-level .env only after validation succeeds. No image request was sent.", path)
+	return fmt.Sprintf("Configuration required: user-level file %s was not found. Provide API_HOST and API_KEY to the AI assistant. The assistant must pass them as JSON on standard input to `vk-gpt-image2 configure`; the command validates access to the default image model and creates the user-level .env only after validation succeeds. No image request was sent.", path)
 }

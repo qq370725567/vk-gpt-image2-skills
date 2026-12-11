@@ -1,4 +1,4 @@
 interface:
-  display_name: 'VK GPT Image 2'
-  short_description: '通过 OpenAI gpt-image-2 生成和编辑图片'
+  display_name: 'VK GPT Image'
+  short_description: '通过 OpenAI gpt-image 生成和编辑图片'
   default_prompt: '使用 $vk-gpt-image2 生成或编辑图片，直接调用 CLI 的 JSON 报告完成生成、核验和预览链接输出，不做独立预检或生成后元数据检查。'

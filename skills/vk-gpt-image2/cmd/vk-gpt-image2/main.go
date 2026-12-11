@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	skill "vk-gpt-image2"
 )
 
 var version = "dev"
@@ -83,12 +85,12 @@ type options struct {
 	SelfTest           bool
 }
 
-func newFlagSet(output io.Writer, values *options) *flag.FlagSet {
+func newFlagSet(output io.Writer, values *options, defaultModel string) *flag.FlagSet {
 	set := flag.NewFlagSet("vk-gpt-image2", flag.ContinueOnError)
 	set.SetOutput(output)
 	set.StringVar(&values.Prompt, "prompt", "", "English image prompt")
 	set.StringVar(&values.PromptFile, "prompt-file", "", "UTF-8 prompt file")
-	set.StringVar(&values.Model, "model", "gpt-image-2", "model name")
+	set.StringVar(&values.Model, "model", defaultModel, "model name")
 	set.Var(&values.Images, "image", "input/reference image; repeat for multiple images")
 	set.BoolVar(&values.ClipboardImage, "clipboard-image", false, "use the current OS clipboard image")
 	set.StringVar(&values.ClipboardDir, "clipboard-dir", "", "clipboard snapshot directory")
@@ -152,7 +154,11 @@ func (value *secondsValue) Set(raw string) error {
 
 func parseOptions(args []string, output io.Writer) (options, error) {
 	values := options{Timeout: defaultRequestTimeoutSeconds * time.Second}
-	set := newFlagSet(output, &values)
+	defaultModel, err := skill.DefaultModel()
+	if err != nil {
+		return values, err
+	}
+	set := newFlagSet(output, &values, defaultModel)
 	if err := set.Parse(args); err != nil {
 		return values, err
 	}
@@ -169,7 +175,6 @@ func parseOptions(args []string, output io.Writer) (options, error) {
 		fmt.Fprintln(output, version)
 		return values, errVersionPrinted
 	}
-	var err error
 	values.Size, err = parseDimensions(values.SizeRaw)
 	if err != nil {
 		return values, fmt.Errorf("--size: %w", err)
